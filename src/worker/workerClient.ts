@@ -21,6 +21,13 @@ export async function decompress(
   return workerRpcSchemas.decompress.result.parse(result);
 }
 
+export async function str77Decompress(
+  ...args: WorkerRpcFunctionArguments<'str77Decompress'>
+): Promise<WorkerRpcFunctionResult<'str77Decompress'>> {
+  const result = await getRpc().call('str77Decompress', ...args);
+  return workerRpcSchemas.str77Decompress.result.parse(result);
+}
+
 function getRpc(): MessageRpc {
   if (workerRpc) {
     return workerRpc;

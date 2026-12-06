@@ -9,6 +9,10 @@ export const workerRpcSchemas = {
     args: z.tuple([z.string()]),
     result: z.string(),
   },
+  str77Decompress: {
+    args: z.tuple([z.string(), z.string()]),
+    result: z.string(),
+  },
 } as const;
 
 export type WorkerRpcFunctionName = keyof typeof workerRpcSchemas;
