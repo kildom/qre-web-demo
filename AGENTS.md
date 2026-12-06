@@ -48,6 +48,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 
 - `scripts/qre-update.ts` builds supported QRE release tags and generates `src/qre/versions.ts`; run it explicitly with `npm run qre-update -- [remote]`.
 - The updater uses a temporary work directory under the ignored project `temp/` directory. It is intentionally not part of the build because processing release tags can take a while.
+- After checking out each release tag, it copies `docs/icon.svg` to `public/icon.svg` when present, creating `public/` if needed. The first available icon replaces any existing file; later icons replace it only when their version is newer, using `latest` > `beta` > `alpha` for equal numeric versions. The updater reports the final icon source version tag.
 - The generated module exports `modules` (specifier-to-index mappings), `esm`, `browser`, and `declaration`.
 - The arrays are ordered from higher to lower versions and compressed separately with `str77`; ESM uses the previous ESM item as its dictionary, starting empty. Browser and declaration arrays use the first ESM item as the initial dictionary, then the previous item in their own array.
 - `src/qre/qreSources.ts` resolves a module alias to its ESM/browser source or declaration and caches sequential decompression results.
