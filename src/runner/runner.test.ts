@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ShowHTML } from './consoleWrapper.ts';
+
+const sandboxWorkerServer = vi.hoisted(() => ({
+  showHTML: vi.fn(async (_htmlFragment: string) => {}),
+}));
+
+vi.mock('../sandbox/sandboxWorkerServer.ts', () => sandboxWorkerServer);
 
 vi.mock('../qre/qreSources.ts', () => ({
   getNames: () => [
@@ -29,13 +34,12 @@ describe('QRE runner', () => {
   let revokeObjectUrlDescriptor: PropertyDescriptor | undefined;
   let createdBlobs: Blob[];
   let runScript: ReturnType<typeof vi.fn>;
-  let showHTML: ShowHTML;
 
   beforeEach(() => {
     vi.clearAllMocks();
     createdBlobs = [];
     runScript = vi.fn();
-    showHTML = vi.fn(async (_htmlFragment: string) => {});
+    sandboxWorkerServer.showHTML.mockClear();
     vi.stubGlobal('__QRE_RUN_AS_SCRIPT__', runScript);
     Reflect.deleteProperty(globalThis, '__qreBrowserLoadCount');
     Reflect.deleteProperty(globalThis, '__qreModuleVersion');
@@ -52,8 +56,8 @@ describe('QRE runner', () => {
   });
 
   it('injects and caches the default QRE browser source for script runs', async () => {
-    await run('console.log(qre.version);', showHTML);
-    await run('console.log(qre.version);', showHTML);
+    await run('console.log(qre.version);');
+    await run('console.log(qre.version);');
 
     expect(getBrowserSource).toHaveBeenCalledWith('qre');
     expect(Reflect.get(globalThis, '__qreBrowserLoadCount')).toBe(1);
@@ -65,7 +69,7 @@ describe('QRE runner', () => {
   });
 
   it('selects script QRE source from the leading version comment', async () => {
-    await run('/* QRE version: 0.2.6 */\nconsole.log(qre.version);', showHTML);
+    await run('/* QRE version: 0.2.6 */\nconsole.log(qre.version);');
 
     expect(getBrowserSource).toHaveBeenCalledWith('qre@0.2.6');
     expect(runScript).toHaveBeenCalledWith('/* QRE version: 0.2.6 */\nconsole.log(qre.version);', expect.objectContaining({
@@ -80,14 +84,14 @@ describe('QRE runner', () => {
       throw error;
     });
 
-    await expect(run('throw new Error("script execution failed");', showHTML)).resolves.toBeUndefined();
+    await expect(run('throw new Error("script execution failed");')).resolves.toBeUndefined();
 
-    expect(showHTML).toHaveBeenCalledWith(expect.stringContaining('script execution failed'));
-    expect(showHTML).toHaveBeenCalledWith(expect.stringContaining('at '));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('script execution failed'));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('at '));
   });
 
   it('rejects an import whose explicit QRE version conflicts with the leading comment', async () => {
-    await expect(run('/* QRE version: 0.2.5 */\nimport qre from `qre@0.2.6`;', showHTML))
+    await expect(run('/* QRE version: 0.2.5 */\nimport qre from `qre@0.2.6`;'))
       .rejects.toThrow('does not match the imported module');
 
     expect(getSource).toHaveBeenCalledWith('qre@0.2.5');
@@ -95,7 +99,7 @@ describe('QRE runner', () => {
   });
 
   it('rejects a latest import when its resolved source conflicts with the comment version', async () => {
-    await expect(run("/* ver 0.3.0-beta */ import qre from 'qre@latest';", showHTML))
+    await expect(run("/* ver 0.3.0-beta */ import qre from 'qre@latest';"))
       .rejects.toThrow('does not match the imported module');
 
     expect(getSource).toHaveBeenCalledWith('qre@v0.3.0-beta');
@@ -117,8 +121,8 @@ describe('QRE runner', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectUrl });
 
     const code = '/* ver 0.3.0-beta */ import qre from "qre";\nglobalThis.__qreModuleVersion = qre.version;';
-    await run(code, showHTML);
-    await run(code, showHTML);
+    await run(code);
+    await run(code);
 
     expect(createObjectUrl).toHaveBeenCalledTimes(3);
     expect(getSource).toHaveBeenCalledWith('qre@v0.3.0-beta');
@@ -136,11 +140,11 @@ describe('QRE runner', () => {
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrl });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
 
-    await expect(run('import qre from "qre"; throw new Error("module execution failed");', showHTML))
+    await expect(run('import qre from "qre"; throw new Error("module execution failed");'))
       .resolves.toBeUndefined();
 
-    expect(showHTML).toHaveBeenCalledWith(expect.stringContaining('module execution failed'));
-    expect(showHTML).toHaveBeenCalledWith(expect.stringContaining('at '));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('module execution failed'));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('at '));
   });
 
   it('serializes module runs so each execution keeps its own fake console', async () => {
@@ -156,22 +160,19 @@ describe('QRE runner', () => {
     });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    const showHTML1 = vi.fn(async (_htmlFragment: string) => {});
-    const showHTML2 = vi.fn(async (_htmlFragment: string) => {});
-
     await Promise.all([
-      run('import qre from "qre@0.2.4"; console.log("first");', showHTML1),
-      run('import qre from "qre@0.2.4"; console.log("second");', showHTML2),
+      run('import qre from "qre@0.2.4"; console.log("first");'),
+      run('import qre from "qre@0.2.4"; console.log("second");'),
     ]);
 
-    expect(showHTML1).toHaveBeenCalledWith(expect.stringContaining('first'));
-    expect(showHTML2).toHaveBeenCalledWith(expect.stringContaining('second'));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('first'));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('second'));
   });
 
   it('refuses to execute without the sandbox script runner', async () => {
     vi.stubGlobal('__QRE_RUN_AS_SCRIPT__', undefined);
 
-    await expect(run('console.log("unsafe");', showHTML)).rejects.toThrow('outside sandbox worker');
+    await expect(run('console.log("unsafe");')).rejects.toThrow('outside sandbox worker');
     expect(getBrowserSource).not.toHaveBeenCalled();
   });
 });

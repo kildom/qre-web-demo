@@ -43,10 +43,9 @@ function getRpc(): MessageRpc {
   const worker = new Worker(bootstrapWorkerUrl, { type: 'classic', name: 'QRE Sandboxed Worker' });
 
   const rpc = new MessageRpc((message) => worker.postMessage(message));
-  rpc.registerFunction('showHTML', async (...args: unknown[]) => {
+  rpc.registerFunction('showHTML', (...args: unknown[]) => {
     const [htmlFragment] = sandboxWorkerClientRpcSchemas.showHTML.args.parse(args);
-    const result = await showHTML(htmlFragment);
-    sandboxWorkerClientRpcSchemas.showHTML.result.parse(result);
+    return showHTML(htmlFragment);
   });
   worker.addEventListener('message', (event: MessageEvent<unknown>) => {
     rpc.message(event.data);

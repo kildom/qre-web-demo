@@ -58,6 +58,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - Helper-worker RPC arguments and results are declared in `src/worker/helperWorkerRpcSchema.ts`; sandbox-worker RPC arguments and results are declared in `src/sandbox/sandboxWorkerRpcSchema.ts`.
 - The sandbox `run` RPC arguments and result are declared in `src/sandbox/sandboxRpcSchema.ts`.
 - The page-side helper-worker client is `src/worker/helperWorkerClient.ts`; the iframe's sandbox-worker client is `src/sandbox/sandboxWorkerClient.ts`.
+- `src/sandbox/sandboxWorkerRpc.ts` owns the sandbox worker RPC transport; `sandboxWorkerServer.ts` exposes `showHTML`, which the runner calls directly.
 - Worker endpoints call `MessageRpc.init` with expected registrations, and the class signals readiness when they are registered.
 - The editor preview provides worker-backed Compress/Decompress buttons and a compressed-text box.
 

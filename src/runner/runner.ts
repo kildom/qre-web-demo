@@ -1,5 +1,6 @@
 import { getBrowserSource, getNames, getSource } from '../qre/qreSources.ts';
-import { createConsoleWrapper, renderErrorHTML, type FakeConsole, type ShowHTML } from './consoleWrapper.ts';
+import { showHTML } from '../sandbox/sandboxWorkerServer.ts';
+import { createConsoleWrapper, renderErrorHTML, type FakeConsole } from './consoleWrapper.ts';
 
 declare global {
   var __QRE_RUN_AS_SCRIPT__: (
@@ -27,7 +28,7 @@ const moduleUrlCache = new Map<string, string>();
 const qreCache = new Map<string, unknown>();
 let moduleExecutionQueue: Promise<void> = Promise.resolve();
 
-export async function run(code: string, showHTML: ShowHTML): Promise<void> {
+export async function run(code: string): Promise<void> {
   if (typeof globalThis.__QRE_RUN_AS_SCRIPT__ !== 'function') {
     throw new Error('Cannot execute code outside sandbox worker!');
   }
@@ -46,7 +47,7 @@ export async function run(code: string, showHTML: ShowHTML): Promise<void> {
     const fakeConsole = createConsoleWrapper(showHTML);
     await runModuleWithConsole(
       fakeConsole,
-      () => runModule(code, importMatch, importedModuleName, moduleName, versionComment?.end ?? 0, showHTML),
+      () => runModule(code, importMatch, importedModuleName, moduleName, versionComment?.end ?? 0),
     );
     return;
   }
@@ -88,7 +89,6 @@ async function runModule(
   importedModuleName: string,
   sourceModuleName: string,
   versionCommentEnd: number,
-  showHTML: ShowHTML,
 ): Promise<void> {
   const moduleSource = getSource(sourceModuleName);
   if (moduleSource === undefined) {
