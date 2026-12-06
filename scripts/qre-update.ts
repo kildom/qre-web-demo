@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compress as compressStr77, decompress as decompressStr77 } from '../src/compression/str77.ts';
@@ -8,8 +8,9 @@ const DEFAULT_REMOTE = 'https://github.com/kildom/qre.git';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tempRoot = join(projectRoot, 'temp');
 const outputPath = join(projectRoot, 'src', 'qre', 'versions.ts');
-const iconOutputDirectory = join(projectRoot, 'public');
-const iconOutputPath = join(iconOutputDirectory, 'icon.svg');
+const publicOutputDirectory = join(projectRoot, 'public');
+const iconOutputPath = join(publicOutputDirectory, 'icon.svg');
+const samplesOutputPath = join(publicOutputDirectory, 'samples.html');
 const DAY_IN_SECONDS = 24 * 60 * 60;
 const CHANNEL_ORDER: Record<Channel, number> = { alpha: 0, beta: 1, latest: 2 };
 
@@ -39,6 +40,11 @@ interface ImportData {
   esm: string[];
   browser: string[];
   declaration: string[];
+}
+
+export interface SampleSource {
+  fileName: string;
+  source: string;
 }
 
 export function parseVersionTag(tag: string, timestamp: number): VersionTag | null {
@@ -75,6 +81,29 @@ export function shouldReplaceIcon(current: VersionTag | null, candidate: Version
   return current === null || compareIconVersion(candidate, current) > 0;
 }
 
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+export function formatSamplesHtml(samples: readonly SampleSource[]): string {
+  if (samples.length === 0) throw new Error('No sample scripts were found in docs/samples.');
+
+  const scripts = samples.map(({ fileName, source }) => {
+    const firstLine = source.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0]?.trim() ?? '';
+    const title = /^\/\/\s*(.+)$/.exec(firstLine)?.[1]?.trim();
+    if (!title) throw new Error(`Sample ${fileName} must start with a title comment.`);
+
+    const dataFile = fileName.replace(/^\d+\./, '').replace(/\.mjs$/i, '.js');
+    return `<script type="module" data-file="${escapeHtmlAttribute(dataFile)}" title="${escapeHtmlAttribute(title)}">\n${source.trimEnd()}\n</script>`;
+  });
+
+  return `<html>\n${scripts.join('\n\n')}\n</html>\n`;
+}
+
 function compareTagOrder(left: VersionTag, right: VersionTag): number {
   return compareVersion(right, left) ||
     CHANNEL_ORDER[right.channel] - CHANNEL_ORDER[left.channel] ||
@@ -88,6 +117,10 @@ function latestByVersion<T extends VersionTag>(tags: readonly T[]): T | null {
     if (!latest || compareRelease(tag, latest) > 0) latest = tag;
   }
   return latest;
+}
+
+export function highestStableTag(tags: readonly VersionTag[]): VersionTag | null {
+  return latestByVersion(tags.filter((tag) => tag.channel === 'latest'));
 }
 
 export function filterVersionTags(tags: readonly VersionTag[], now = Date.now()): VersionTag[] {
@@ -295,6 +328,28 @@ async function readTags(repositoryPath: string): Promise<VersionTag[]> {
     });
 }
 
+async function readSampleSources(repositoryPath: string): Promise<SampleSource[]> {
+  const samplesDirectory = join(repositoryPath, 'docs', 'samples');
+  const fileNames = (await readdir(samplesDirectory, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map((entry) => entry.name)
+    .sort((left, right) => left.localeCompare(right));
+  if (fileNames.length === 0) throw new Error(`No .mjs sample files found in ${samplesDirectory}`);
+
+  return Promise.all(fileNames.map(async (fileName) => ({
+    fileName,
+    source: await readFile(join(samplesDirectory, fileName), 'utf8'),
+  })));
+}
+
+async function writeSamplesFromTag(repositoryPath: string, tag: VersionTag): Promise<void> {
+  await runCommand('git', ['checkout', '--detach', tag.tag], repositoryPath);
+  const samples = await readSampleSources(repositoryPath);
+  await mkdir(publicOutputDirectory, { recursive: true });
+  await writeFile(samplesOutputPath, formatSamplesHtml(samples), 'utf8');
+  console.log(`Wrote ${samples.length} sample scripts from ${tag.tag} to ${samplesOutputPath}`);
+}
+
 async function readPackageModuleName(repositoryPath: string): Promise<ModuleName | null> {
   const packageJson: unknown = JSON.parse(await readFile(join(repositoryPath, 'package.json'), 'utf8'));
   if (typeof packageJson !== 'object' || packageJson === null || !('name' in packageJson)) return null;
@@ -319,7 +374,7 @@ async function copyIconIfPreferred(repositoryPath: string, tag: VersionTag, curr
 
   if (!shouldReplaceIcon(current, tag)) return current;
 
-  await mkdir(iconOutputDirectory, { recursive: true });
+  await mkdir(publicOutputDirectory, { recursive: true });
   await writeFile(iconOutputPath, icon);
   console.log(`Copied icon from ${tag.tag} to ${iconOutputPath}`);
   return tag;
@@ -434,6 +489,9 @@ async function main(): Promise<void> {
     const tags = await readTags(repositoryPath);
     const candidates = filterVersionTags(tags);
     if (candidates.length === 0) throw new Error('No supported version tags found in the repository.');
+    const sampleTag = highestStableTag(tags);
+    if (!sampleTag) throw new Error('No stable version tag found for sample scripts.');
+    await writeSamplesFromTag(repositoryPath, sampleTag);
 
     candidates.sort(compareTagOrder);
 

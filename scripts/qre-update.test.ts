@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { compress as compressStr77, decompress as decompressStr77 } from '../src/compression/str77.ts';
-import { buildImportData, filterVersionTags, formatTagSummary, formatVersionsModule, parseVersionTag, shouldReplaceIcon } from './qre-update.ts';
+import {
+  buildImportData,
+  filterVersionTags,
+  formatSamplesHtml,
+  formatTagSummary,
+  formatVersionsModule,
+  highestStableTag,
+  parseVersionTag,
+  shouldReplaceIcon,
+} from './qre-update.ts';
 
 type ParsedVersionTag = NonNullable<ReturnType<typeof parseVersionTag>>;
 
@@ -40,6 +49,40 @@ describe('qre-update version handling', () => {
     expect(shouldReplaceIcon(stable, parseTag('v1.2.2', 4))).toBe(false);
     expect(shouldReplaceIcon(stable, parseTag('v1.2.4-alpha.1', 5))).toBe(true);
     expect(shouldReplaceIcon(alpha, parseTag('v1.2.3-alpha.2', 6))).toBe(true);
+  });
+
+  it('selects the highest stable tag rather than a higher prerelease', () => {
+    const tags = [
+      parseTag('v0.2.6', 1),
+      parseTag('v0.3.0-beta.1', 2),
+      parseTag('v1.0.0-alpha.1', 3),
+      parseTag('v0.2.4', 4),
+    ];
+
+    expect(highestStableTag(tags)?.tag).toBe('v0.2.6');
+    expect(highestStableTag(tags.filter((tag) => tag.channel !== 'latest'))).toBeNull();
+  });
+
+  it('formats remote sample sources as playground script elements', () => {
+    expect(formatSamplesHtml([{
+      fileName: '12.number.mjs',
+      source: '// Match <number> & values\n\nconsole.log("sample");\n',
+    }])).toBe([
+      '<html>',
+      '<script type="module" data-file="number.js" title="Match &lt;number&gt; &amp; values">',
+      '// Match <number> & values',
+      '',
+      'console.log("sample");',
+      '</script>',
+      '</html>',
+      '',
+    ].join('\n'));
+  });
+
+  it('requires sample files to have a title comment', () => {
+    expect(() => formatSamplesHtml([])).toThrow('No sample scripts were found');
+    expect(() => formatSamplesHtml([{ fileName: 'untitled.mjs', source: 'console.log("sample");' }]))
+      .toThrow('must start with a title comment');
   });
 
   it('retains the latest stable version of old majors and filters other old tags', () => {
