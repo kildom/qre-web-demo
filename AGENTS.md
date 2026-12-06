@@ -31,6 +31,11 @@ Vite is configured to emit `frame.js` and `worker.js` as separate build outputs 
 - Files have stable IDs; names are unrestricted and may be duplicated. Each file has a numeric `order`; listings are sorted by it. Creation and rename set the order, and order changes trigger the file-list callback.
 - It opens the database once and keeps it open for the page lifetime.
 
+## Editor
+
+- The standalone test editor is `src/editor/editor.ts`; it is a singleton textarea implementation to be replaced by standalone Monaco later.
+- Its asynchronous API initializes with an element and content-change callback, and sets content with a `javascript` or `typescript` language ID.
+
 ## Tests and commands
 
 - Application and test source lives in `src/` as TypeScript/TSX; unit tests use Vitest with the jsdom environment.

@@ -1,8 +1,29 @@
-import { useState } from 'react';
-import { Button, Card, H1, H5 } from '@blueprintjs/core';
+import { useEffect, useRef, useState } from 'react';
+import { Button, ButtonGroup, Card, H1, H5 } from '@blueprintjs/core';
+import { initializeEditor, setEditorContent, type EditorLanguage } from './editor/editor.ts';
+
+const INITIAL_EDITOR_CONTENT = 'const greeting = "Hello, QRE";';
 
 export default function App() {
   const [runCount, setRunCount] = useState(0);
+  const [editorContent, setEditorContentState] = useState(INITIAL_EDITOR_CONTENT);
+  const [editorLanguage, setEditorLanguage] = useState<EditorLanguage>('javascript');
+  const editorHostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const editorHost = editorHostRef.current;
+    if (!editorHost) {
+      throw new Error('Could not find the editor host element.');
+    }
+
+    void initializeEditor(editorHost, setEditorContentState)
+      .then(() => setEditorContent(INITIAL_EDITOR_CONTENT, 'javascript'));
+  }, []);
+
+  function selectEditorLanguage(language: EditorLanguage): void {
+    setEditorLanguage(language);
+    void setEditorContent(editorContent, language);
+  }
 
   return (
     <main className="app-shell">
@@ -45,6 +66,35 @@ export default function App() {
               Example run {runCount}
             </p>
           )}
+        </Card>
+
+        <Card className="editor-card" elevation={0}>
+          <div className="editor-toolbar">
+            <div>
+              <p className="eyebrow">EDITOR PREVIEW</p>
+              <H5>Test the editor module</H5>
+            </div>
+            <ButtonGroup aria-label="Editor language">
+              <Button
+                active={editorLanguage === 'javascript'}
+                minimal
+                onClick={() => selectEditorLanguage('javascript')}
+              >
+                JavaScript
+              </Button>
+              <Button
+                active={editorLanguage === 'typescript'}
+                minimal
+                onClick={() => selectEditorLanguage('typescript')}
+              >
+                TypeScript
+              </Button>
+            </ButtonGroup>
+          </div>
+          <div className="editor-host" ref={editorHostRef} />
+          <p className="editor-footer">
+            {editorContent.length} characters · {editorLanguage}
+          </p>
         </Card>
       </section>
     </main>
