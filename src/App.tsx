@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonGroup, Card, H1, H5 } from '@blueprintjs/core';
 import { initializeEditor, setEditorContent, type EditorLanguage } from './editor/editor.ts';
+import SandboxExperiment from './sandbox/SandboxExperiment.tsx';
 import { compress, decompress } from './worker/workerClient.ts';
 
 const INITIAL_EDITOR_CONTENT = 'const greeting = "Hello, QRE";';
@@ -82,7 +83,8 @@ export default function App() {
             <span className="status-dot" aria-label="Ready" />
           </div>
           <p className="card-copy">
-            This starter page is ready for the editor and sandbox to be added in later steps.
+            Use this button to verify the starter interaction; the editor and sandbox experiments
+            are below.
           </p>
           <Button
             intent="primary"
@@ -150,6 +152,8 @@ export default function App() {
             {compressionError && <p className="compression-error" role="alert">{compressionError}</p>}
           </div>
         </Card>
+
+        <SandboxExperiment />
       </section>
     </main>
   );

@@ -18,12 +18,17 @@ export class MessageRpc {
   private localReady = false;
   private remoteReady = false;
   private expectedFunctions: ReadonlySet<string> | undefined;
+  private disposed = false;
 
   constructor(sendMessage: RpcSendCallback) {
     this.sendMessage = sendMessage;
   }
 
   message(message: unknown): void {
+    if (this.disposed) {
+      return;
+    }
+
     const parsedMessage = rpcMessageSchema.safeParse(message);
     if (!parsedMessage.success) {
       if (
@@ -57,6 +62,10 @@ export class MessageRpc {
   }
 
   call(functionName: string, ...args: unknown[]): Promise<unknown> {
+    if (this.disposed) {
+      return Promise.reject(new Error('RPC has been disposed.'));
+    }
+
     const id = this.nextCallId + 1;
     this.nextCallId = id;
     const message: RpcCallMessage = {
@@ -81,6 +90,10 @@ export class MessageRpc {
     functionName: string,
     callback: (...args: TArguments) => Promise<TResult>,
   ): void {
+    if (this.disposed) {
+      throw new Error('RPC has been disposed.');
+    }
+
     this.functions.set(functionName, async (...args: unknown[]) => {
       return await Reflect.apply(callback, undefined, args);
     });
@@ -88,11 +101,28 @@ export class MessageRpc {
   }
 
   init(expectedFunctions: readonly string[]): void {
+    if (this.disposed) {
+      throw new Error('RPC has been disposed.');
+    }
     if (this.expectedFunctions !== undefined) {
       throw new Error('RPC has already been initialized.');
     }
     this.expectedFunctions = new Set(expectedFunctions);
     this.maybeReady();
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+
+    this.disposed = true;
+    this.queuedCalls.length = 0;
+    this.functions.clear();
+    for (const pendingCall of this.pendingCalls.values()) {
+      pendingCall.reject(new Error('RPC has been disposed.'));
+    }
+    this.pendingCalls.clear();
   }
 
   private maybeReady(): void {

@@ -8,6 +8,7 @@ const workerRpc = vi.hoisted(() => ({
 }));
 
 vi.mock('./worker/workerClient.ts', () => workerRpc);
+vi.mock('./sandbox/SandboxExperiment.tsx', () => ({ default: () => null }));
 
 afterEach(() => cleanup());
 
