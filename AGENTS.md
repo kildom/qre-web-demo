@@ -22,6 +22,15 @@ The original project is at `/home/dok/my/qre-web-demo-old/`. Consult it for prod
 
 Vite is configured to emit `frame.js` and `worker.js` as separate build outputs from the TypeScript entry points. These files are intentionally placeholders until the sandbox is implemented in a later step.
 
+## File storage
+
+- The standalone IndexedDB module is `src/storage/fileStorage.ts`.
+- It uses the `qre-web-demo-storage` IndexedDB database with ordered file records.
+- Cross-tab updates are signaled through `BroadcastChannel`; there is no polling/version record.
+- The module exposes one replaceable callback for file-list changes, one for the currently watched file's content, and only one watched file at a time.
+- Files have stable IDs; names are unrestricted and may be duplicated. Each file has a numeric `order`; listings are sorted by it. Creation and rename set the order, and order changes trigger the file-list callback.
+- It opens the database once and keeps it open for the page lifetime.
+
 ## Tests and commands
 
 - Application and test source lives in `src/` as TypeScript/TSX; unit tests use Vitest with the jsdom environment.
