@@ -9,8 +9,8 @@ export async function compress(value: string): Promise<string> {
   return helperWorkerRpcSchemas.compress.result.parse(result);
 }
 
-export async function decompress(value: string): Promise<string> {
-  const args = helperWorkerRpcSchemas.decompress.args.parse([value]);
+export async function decompress(value: string, version: 2 | 3 = 3): Promise<string> {
+  const args = helperWorkerRpcSchemas.decompress.args.parse([value, version]);
   const result = await getRpc().call('decompress', ...args);
   return helperWorkerRpcSchemas.decompress.result.parse(result);
 }

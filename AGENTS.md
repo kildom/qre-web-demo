@@ -43,7 +43,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 ## Compression
 
 - String compression helpers are in `src/compression/stringCompression.ts`.
-- They use fflate's DEFLATE format and the QRE dictionary copied from the old worker for compatibility.
+- They use fflate's DEFLATE format and the QRE dictionaries copied from the old worker for compatibility. New share links use dictionary version 3; decompression accepts versions 2 and 3 through the helper-worker RPC.
 - `src/compression/str77.ts` provides synchronous string-level compression and decompression with a supplied dictionary. Variable-length literals end with form feed (`\f`); backreferences reference prior dictionary/output data without overlap.
 
 ## QRE release registry
@@ -66,6 +66,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - `src/sandbox/sandboxWorkerRpc.ts` owns the sandbox worker RPC transport; `sandboxWorkerServer.ts` exposes `showHTML`, which the runner calls directly.
 - Worker endpoints call `MessageRpc.init` with expected registrations, and the class signals readiness when they are registered.
 - The helper worker provides compression and decompression used by share links.
+- `src/sharing/fileSharing.ts` manages version-3 (`#3`) share fragments, serializes filename and content with a null separator, and owns compression/decompression state, hash-change handling, and clipboard sharing. Decompression results are delivered through its initialization callback; the playground in `src/App.tsx` persists and opens received files.
 
 ## Sandbox experiment
 
@@ -84,7 +85,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - Files are initialized from IndexedDB, created and saved through `fileStorage.ts`, and synchronized by its BroadcastChannel callbacks. Tab names can be edited by double-clicking, and tabs can be reordered by dragging.
 - The active file ID is stored in per-window `sessionStorage` and restored on reload when the file still exists. Active-tab selection is not synchronized between browser windows.
 - User-facing success and error messages use Blueprint toasts with automatic timeouts and close buttons rather than persistent bars below the tabs.
-- Share links use the helper-worker compression client to encode the active filename and source into the URL hash; opening such a link loads the file into storage.
+- Share links use `src/sharing/fileSharing.ts` to encode the active filename and source into a version-3 URL fragment, replace browser history while updates are compressed, and copy the current URL. Opening or pasting a version-2 or version-3 shared URL loads the file into storage; malformed and unsupported links are shown as error toasts.
 - `src/styles.css` styles the dark Blueprint shell and side-by-side workspace. The Monaco editor and sandbox output use dark themes.
 
 ## Tests and commands

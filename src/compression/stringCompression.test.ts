@@ -16,6 +16,14 @@ describe('string compression', () => {
     expect(await compress(source)).toBe(oldCompressedValue);
   });
 
+  it('reads data compressed with the old version 2 dictionary', async () => {
+    const compressed = 'gwS4XlYxAzTukmFxpwTMKUCfpeumVhQoWXNB8k16UWpqCTCTAiNTySM1JydfRyEwyFXJGgA=';
+
+    expect(await decompress(compressed, 2)).toBe(
+      'legacy.js\0import cre from "con-reg-exp";\nconst greeting = "Hello, QRE";',
+    );
+  });
+
   it('uses native Uint8Array base64 methods when available', async () => {
     const prototypeDescriptor = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64');
     const constructorDescriptor = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64');

@@ -20,6 +20,6 @@ rpc.registerFunction('compress', async (...args: unknown[]) => {
 });
 
 rpc.registerFunction('decompress', async (...args: unknown[]) => {
-  const [value] = helperWorkerRpcSchemas.decompress.args.parse(args);
-  return decompress(value);
+  const [value, version] = helperWorkerRpcSchemas.decompress.args.parse(args);
+  return decompress(value, version);
 });
