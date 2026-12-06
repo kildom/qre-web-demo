@@ -14,7 +14,14 @@ export const workerRpcSchemas = {
     result: z.string(),
   },
   run: {
-    args: z.tuple([z.string(), z.enum(['module', 'script'])]),
+    args: z.tuple([z.string()]),
+    result: z.void(),
+  },
+} as const;
+
+export const workerClientRpcSchemas = {
+  showHTML: {
+    args: z.tuple([z.string()]),
     result: z.void(),
   },
 } as const;

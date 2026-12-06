@@ -1,5 +1,5 @@
 import { MessageRpc } from '../rpc/messageRpc.ts';
-import { sandboxRpcSchemas, type SandboxCodeType } from './sandboxRpcSchema.ts';
+import { sandboxRpcSchemas } from './sandboxRpcSchema.ts';
 
 let container: HTMLElement | undefined;
 let frameUrl: string | undefined;
@@ -78,12 +78,12 @@ export function reloadSandbox(): Promise<void> {
   });
 }
 
-export async function run(code: string, type: SandboxCodeType): Promise<void> {
+export async function run(code: string): Promise<void> {
   if (!rpc) {
     throw new Error('Sandbox has not been initialized.');
   }
 
-  const args = sandboxRpcSchemas.run.args.parse([code, type]);
+  const args = sandboxRpcSchemas.run.args.parse([code]);
   const result = await rpc.call('run', ...args);
   sandboxRpcSchemas.run.result.parse(result);
 }
