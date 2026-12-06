@@ -20,7 +20,7 @@ The original project is at `/home/dok/my/qre-web-demo-old/`. Consult it for prod
 - `frame.ts` is the entry point for TypeScript that will run inside the sandbox iframe.
 - `worker.ts` is the entry point for the worker used by that iframe to run client code.
 
-Vite is configured to emit `frame.js` and `worker.js` as separate build outputs from the TypeScript entry points. These files are intentionally placeholders until the sandbox is implemented in a later step.
+Vite is configured to emit `frame.js` and `worker.js` as separate build outputs from the TypeScript entry points. `frame.ts` remains a placeholder until the sandbox is implemented; `worker.ts` hosts the compression RPC functions.
 
 ## File storage
 
@@ -35,6 +35,18 @@ Vite is configured to emit `frame.js` and `worker.js` as separate build outputs 
 
 - The standalone test editor is `src/editor/editor.ts`; it is a singleton textarea implementation to be replaced by standalone Monaco later.
 - Its asynchronous API initializes with an element and content-change callback, and sets content with a `javascript` or `typescript` language ID.
+
+## Compression
+
+- String compression helpers are in `src/compression/stringCompression.ts`.
+- They use fflate's DEFLATE format and the QRE dictionary copied from the old worker for compatibility.
+
+## RPC
+
+- The message-based async RPC transport is `src/rpc/messageRpc.ts`; use it for worker and sandbox messaging. Its envelope is validated with Zod schemas in `src/rpc/messageRpcSchema.ts`.
+- Worker RPC arguments and results are declared in `src/worker/workerRpcSchema.ts`; TypeScript types are inferred from those Zod schemas.
+- The page-side worker client is `src/worker/workerClient.ts`; the worker registers compression functions in `worker.ts` and signals readiness after registration.
+- The editor preview provides worker-backed Compress/Decompress buttons and a compressed-text box.
 
 ## Tests and commands
 

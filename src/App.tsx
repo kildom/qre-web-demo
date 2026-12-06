@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonGroup, Card, H1, H5 } from '@blueprintjs/core';
 import { initializeEditor, setEditorContent, type EditorLanguage } from './editor/editor.ts';
+import { compress, decompress } from './worker/workerClient.ts';
 
 const INITIAL_EDITOR_CONTENT = 'const greeting = "Hello, QRE";';
 
@@ -8,6 +9,9 @@ export default function App() {
   const [runCount, setRunCount] = useState(0);
   const [editorContent, setEditorContentState] = useState(INITIAL_EDITOR_CONTENT);
   const [editorLanguage, setEditorLanguage] = useState<EditorLanguage>('javascript');
+  const [compressedText, setCompressedText] = useState('');
+  const [compressionError, setCompressionError] = useState<string | null>(null);
+  const [compressionBusy, setCompressionBusy] = useState(false);
   const editorHostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -23,6 +27,32 @@ export default function App() {
   function selectEditorLanguage(language: EditorLanguage): void {
     setEditorLanguage(language);
     void setEditorContent(editorContent, language);
+  }
+
+  async function compressEditorContent(): Promise<void> {
+    setCompressionBusy(true);
+    setCompressionError(null);
+    try {
+      setCompressedText(await compress(editorContent));
+    } catch (error) {
+      setCompressionError(errorToString(error));
+    } finally {
+      setCompressionBusy(false);
+    }
+  }
+
+  async function decompressEditorContent(): Promise<void> {
+    setCompressionBusy(true);
+    setCompressionError(null);
+    try {
+      const content = await decompress(compressedText);
+      await setEditorContent(content, editorLanguage);
+      setEditorContentState(content);
+    } catch (error) {
+      setCompressionError(errorToString(error));
+    } finally {
+      setCompressionBusy(false);
+    }
   }
 
   return (
@@ -95,8 +125,36 @@ export default function App() {
           <p className="editor-footer">
             {editorContent.length} characters · {editorLanguage}
           </p>
+          <div className="compression-tools">
+            <div className="compression-toolbar">
+              <H5>Compressed text</H5>
+              <ButtonGroup aria-label="Compression actions">
+                <Button onClick={() => void compressEditorContent()} disabled={compressionBusy}>
+                  Compress
+                </Button>
+                <Button
+                  onClick={() => void decompressEditorContent()}
+                  disabled={compressionBusy || compressedText.length === 0}
+                >
+                  Decompress
+                </Button>
+              </ButtonGroup>
+            </div>
+            <textarea
+              aria-label="Compressed text"
+              className="compressed-textarea"
+              value={compressedText}
+              onChange={(event) => setCompressedText(event.currentTarget.value)}
+              spellCheck={false}
+            />
+            {compressionError && <p className="compression-error" role="alert">{compressionError}</p>}
+          </div>
         </Card>
       </section>
     </main>
   );
+}
+
+function errorToString(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

@@ -1,6 +1,13 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App.tsx';
+
+const workerRpc = vi.hoisted(() => ({
+  compress: vi.fn(async (value: string) => `compressed:${value}`),
+  decompress: vi.fn(async (value: string) => `decompressed:${value}`),
+}));
+
+vi.mock('./worker/workerClient.ts', () => workerRpc);
 
 afterEach(() => cleanup());
 
@@ -20,5 +27,25 @@ describe('QRE playground starter page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'TypeScript' }));
 
     expect(screen.getByText(/typescript$/)).toBeTruthy();
+  });
+
+  it('compresses editor content and decompresses text back into the editor', async () => {
+    workerRpc.compress.mockResolvedValueOnce('encoded value');
+    workerRpc.decompress.mockResolvedValueOnce('const restored = true;');
+    render(<App />);
+
+    const editor = await screen.findByLabelText('Code editor') as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe('const greeting = "Hello, QRE";'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compress' }));
+    const compressedText = screen.getByLabelText('Compressed text') as HTMLTextAreaElement;
+    await waitFor(() => expect(compressedText.value).toBe('encoded value'));
+    expect(workerRpc.compress).toHaveBeenCalledWith('const greeting = "Hello, QRE";');
+
+    fireEvent.change(compressedText, { target: { value: 'user-edited value' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Decompress' }));
+
+    await waitFor(() => expect(editor.value).toBe('const restored = true;'));
+    expect(workerRpc.decompress).toHaveBeenCalledWith('user-edited value');
   });
 });
