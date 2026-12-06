@@ -64,6 +64,16 @@ describe('MessageRpc', () => {
     await expect(pendingCall).rejects.toThrow('RPC has been disposed.');
     await expect(rpc.call('after-dispose')).rejects.toThrow('RPC has been disposed.');
   });
+
+  it('rejects pending calls with the supplied disposal reason', async () => {
+    const rpc = new MessageRpc(() => {});
+    const pendingCall = rpc.call('unanswered');
+
+    rpc.dispose(new Error('Worker failed to initialize: import failed'));
+
+    await expect(pendingCall).rejects.toThrow('Worker failed to initialize: import failed');
+    await expect(rpc.call('after-dispose')).rejects.toThrow('Worker failed to initialize: import failed');
+  });
 });
 
 function createRpcPair(): { left: MessageRpc; right: MessageRpc } {

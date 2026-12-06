@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+describe('worker client bootstrap', () => {
+  let createdWorker: MockWorker | undefined;
+  let revokeObjectURL: ReturnType<typeof vi.fn>;
+  let createObjectURLDescriptor: PropertyDescriptor | undefined;
+  let revokeObjectURLDescriptor: PropertyDescriptor | undefined;
+
+  class MockWorker extends EventTarget {
+    readonly url: string;
+    readonly options: WorkerOptions;
+
+    constructor(url: string, options: WorkerOptions) {
+      super();
+      this.url = url;
+      this.options = options;
+      createdWorker = this;
+    }
+
+    postMessage(message: unknown): void {
+      if (!isRpcCall(message)) return;
+      queueMicrotask(() => {
+        this.dispatchEvent(new MessageEvent('message', {
+          data: {
+            protocol: 'qre-rpc',
+            type: 'response',
+            id: message.id,
+            status: 'success',
+            result: undefined,
+          },
+        }));
+      });
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    restoreProperty(URL, 'createObjectURL', createObjectURLDescriptor);
+    restoreProperty(URL, 'revokeObjectURL', revokeObjectURLDescriptor);
+  });
+
+  it('uses a classic worker and retains its bootstrap URL until the RPC handshake', async () => {
+    await setup();
+    const { run } = await import('./workerClient.ts');
+    const result = run('export const value = 1;', 'module');
+    const worker = getCreatedWorker();
+
+    expect(worker.options.type).toBe('classic');
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    worker.dispatchEvent(new MessageEvent('message', {
+      data: { protocol: 'qre-rpc', type: 'init' },
+    }));
+
+    await expect(result).resolves.toBeUndefined();
+    expect(revokeObjectURL).toHaveBeenCalledWith(worker.url);
+  });
+
+  it('rejects pending calls and releases the bootstrap URL when module loading fails', async () => {
+    await setup();
+    const { run } = await import('./workerClient.ts');
+    const result = run('export const value = 1;', 'module');
+    const worker = getCreatedWorker();
+
+    worker.dispatchEvent(new MessageEvent('message', {
+      data: { type: 'qre-worker-bootstrap-error', message: 'import failed' },
+    }));
+
+    await expect(result).rejects.toThrow('Worker failed to initialize: import failed');
+    expect(revokeObjectURL).toHaveBeenCalledWith(worker.url);
+  });
+
+  async function setup(): Promise<void> {
+    createdWorker = undefined;
+    createObjectURLDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    revokeObjectURLDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    let nextObjectUrl = 0;
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: () => `blob:test/${++nextObjectUrl}`,
+    });
+    revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
+    vi.stubGlobal('Worker', MockWorker);
+    vi.stubGlobal('__QRE_WORKER_SOURCE__', 'self.postMessage("worker source");');
+    vi.resetModules();
+  }
+
+  function getCreatedWorker(): MockWorker {
+    if (!createdWorker) throw new Error('Worker was not created');
+    return createdWorker;
+  }
+});
+
+function isRpcCall(message: unknown): message is { id: number; type: 'call' } {
+  return (
+    typeof message === 'object'
+    && message !== null
+    && 'type' in message
+    && message.type === 'call'
+    && 'id' in message
+    && typeof message.id === 'number'
+  );
+}
+
+function restoreProperty(target: object, property: PropertyKey, descriptor: PropertyDescriptor | undefined): void {
+  if (descriptor) {
+    Object.defineProperty(target, property, descriptor);
+  } else {
+    Reflect.deleteProperty(target, property);
+  }
+}

@@ -21,7 +21,7 @@ export default function SandboxExperiment() {
         if (active) {
           setReady(true);
         }
-        run("Code", "module");
+        run("console.log('This is test!')", "module");
         console.log("aaa");
       })
       .catch((initializationError: unknown) => {
