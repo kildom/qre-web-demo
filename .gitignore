@@ -4,3 +4,4 @@ coverage/
 .vite/
 /temp/
 /src/qre/versions.ts
+/public/icon.svg

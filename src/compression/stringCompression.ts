@@ -6,6 +6,7 @@ const BASE64_CHUNK_SIZE = 0x6000;
 
 // Keep the old worker's QRE dictionary so previously compressed strings remain readable.
 const dictionaryText = [
+  // TODO: Make better dictionary
   'JSON.stringify(.parse( RegExp(.input(.lastMatch(.lastParen(.leftContext(.rightContext(.compile(.exec(.test(.toString(.replace(.match(.matchAll(;',
   '                                // `;',
   '',

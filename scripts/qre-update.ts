@@ -8,6 +8,8 @@ const DEFAULT_REMOTE = 'https://github.com/kildom/qre.git';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tempRoot = join(projectRoot, 'temp');
 const outputPath = join(projectRoot, 'src', 'qre', 'versions.ts');
+const iconOutputDirectory = join(projectRoot, 'public');
+const iconOutputPath = join(iconOutputDirectory, 'icon.svg');
 const DAY_IN_SECONDS = 24 * 60 * 60;
 const CHANNEL_ORDER: Record<Channel, number> = { alpha: 0, beta: 1, latest: 2 };
 
@@ -61,6 +63,16 @@ function compareVersion(left: VersionTag, right: VersionTag): number {
 
 function compareRelease(left: VersionTag, right: VersionTag): number {
   return compareVersion(left, right) || left.updateIndex - right.updateIndex;
+}
+
+function compareIconVersion(left: VersionTag, right: VersionTag): number {
+  return compareVersion(left, right) ||
+    CHANNEL_ORDER[left.channel] - CHANNEL_ORDER[right.channel] ||
+    left.updateIndex - right.updateIndex;
+}
+
+export function shouldReplaceIcon(current: VersionTag | null, candidate: VersionTag): boolean {
+  return current === null || compareIconVersion(candidate, current) > 0;
 }
 
 function compareTagOrder(left: VersionTag, right: VersionTag): number {
@@ -296,6 +308,23 @@ function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
+async function copyIconIfPreferred(repositoryPath: string, tag: VersionTag, current: VersionTag | null): Promise<VersionTag | null> {
+  let icon: Buffer;
+  try {
+    icon = await readFile(join(repositoryPath, 'docs', 'icon.svg'));
+  } catch (error) {
+    if (isMissingFileError(error)) return current;
+    throw error;
+  }
+
+  if (!shouldReplaceIcon(current, tag)) return current;
+
+  await mkdir(iconOutputDirectory, { recursive: true });
+  await writeFile(iconOutputPath, icon);
+  console.log(`Copied icon from ${tag.tag} to ${iconOutputPath}`);
+  return tag;
+}
+
 async function readBuiltModule(repositoryPath: string): Promise<{ moduleName: ModuleName; esm: string }> {
   const esmPath = join(repositoryPath, 'dist', 'esm');
   for (const moduleName of MODULE_NAMES) {
@@ -334,10 +363,31 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function processTag(repositoryPath: string, tag: VersionTag): Promise<VersionEntry> {
+async function processTag(
+  repositoryPath: string,
+  tag: VersionTag,
+  currentIconVersion: VersionTag | null,
+): Promise<{ entry: VersionEntry; iconVersion: VersionTag | null }> {
   let moduleName: ModuleName = 'qre';
   try {
     await runCommand('git', ['checkout', '--detach', tag.tag], repositoryPath);
+  } catch (error) {
+    const message = errorMessage(error);
+    console.warn(`Warning: failed to process ${tag.tag}: ${message}`);
+    return {
+      entry: {
+        ...tag,
+        moduleName,
+        esm: `export {}; throw new Error(${JSON.stringify(message)});`,
+        browser: `throw new Error(${JSON.stringify(message)});`,
+        declaration: 'export {};',
+      },
+      iconVersion: currentIconVersion,
+    };
+  }
+
+  const iconVersion = await copyIconIfPreferred(repositoryPath, tag, currentIconVersion);
+  try {
     moduleName = (await readPackageModuleName(repositoryPath)) ?? moduleName;
     await rm(join(repositoryPath, 'node_modules'), { recursive: true, force: true });
     await runCommand('npm', ['ci'], repositoryPath);
@@ -347,21 +397,27 @@ async function processTag(repositoryPath: string, tag: VersionTag): Promise<Vers
     const builtModule = await readBuiltModule(repositoryPath);
     moduleName = builtModule.moduleName;
     return {
-      ...tag,
-      moduleName,
-      esm: builtModule.esm,
-      browser: await readBrowserModule(repositoryPath, moduleName),
-      declaration: await readDeclaration(repositoryPath, moduleName),
+      entry: {
+        ...tag,
+        moduleName,
+        esm: builtModule.esm,
+        browser: await readBrowserModule(repositoryPath, moduleName),
+        declaration: await readDeclaration(repositoryPath, moduleName),
+      },
+      iconVersion,
     };
   } catch (error) {
     const message = errorMessage(error);
     console.warn(`Warning: failed to process ${tag.tag}: ${message}`);
     return {
-      ...tag,
-      moduleName,
-      esm: `export {}; throw new Error(${JSON.stringify(message)});`,
-      browser: `throw new Error(${JSON.stringify(message)});`,
-      declaration: 'export {};',
+      entry: {
+        ...tag,
+        moduleName,
+        esm: `export {}; throw new Error(${JSON.stringify(message)});`,
+        browser: `throw new Error(${JSON.stringify(message)});`,
+        declaration: 'export {};',
+      },
+      iconVersion,
     };
   }
 }
@@ -382,14 +438,18 @@ async function main(): Promise<void> {
     candidates.sort(compareTagOrder);
 
     const entries: VersionEntry[] = [];
+    let iconVersion: VersionTag | null = null;
     for (const tag of candidates) {
-      entries.push(await processTag(repositoryPath, tag));
+      const processedTag = await processTag(repositoryPath, tag, iconVersion);
+      entries.push(processedTag.entry);
+      iconVersion = processedTag.iconVersion;
     }
 
     const importData = buildImportData(entries);
     await mkdir(dirname(outputPath), { recursive: true });
     await writeFile(outputPath, formatVersionsModule(importData), 'utf8');
     console.log(`Wrote ${entries.length} QRE versions to ${outputPath}`);
+    console.log(iconVersion ? `Icon source version tag: ${iconVersion.tag}` : 'No icon source found in release tags.');
     console.log(formatTagSummary(entries, importData));
   } finally {
     await rm(workDirectory, { recursive: true, force: true });

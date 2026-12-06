@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compress as compressStr77, decompress as decompressStr77 } from '../src/compression/str77.ts';
-import { buildImportData, filterVersionTags, formatTagSummary, formatVersionsModule, parseVersionTag } from './qre-update.ts';
+import { buildImportData, filterVersionTags, formatTagSummary, formatVersionsModule, parseVersionTag, shouldReplaceIcon } from './qre-update.ts';
 
 type ParsedVersionTag = NonNullable<ReturnType<typeof parseVersionTag>>;
 
@@ -27,6 +27,19 @@ describe('qre-update version handling', () => {
       updateIndex: 4,
     });
     expect(parseVersionTag('v1.2', 100)).toBeNull();
+  });
+
+  it('chooses icons by version, then latest, beta, and alpha channel priority', () => {
+    const alpha = parseTag('v1.2.3-alpha.1', 1);
+    const beta = parseTag('v1.2.3-beta.1', 2);
+    const stable = parseTag('v1.2.3', 3);
+
+    expect(shouldReplaceIcon(null, alpha)).toBe(true);
+    expect(shouldReplaceIcon(alpha, beta)).toBe(true);
+    expect(shouldReplaceIcon(beta, stable)).toBe(true);
+    expect(shouldReplaceIcon(stable, parseTag('v1.2.2', 4))).toBe(false);
+    expect(shouldReplaceIcon(stable, parseTag('v1.2.4-alpha.1', 5))).toBe(true);
+    expect(shouldReplaceIcon(alpha, parseTag('v1.2.3-alpha.2', 6))).toBe(true);
   });
 
   it('retains the latest stable version of old majors and filters other old tags', () => {
