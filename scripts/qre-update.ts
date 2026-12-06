@@ -27,13 +27,15 @@ interface VersionTag {
 
 interface VersionEntry extends VersionTag {
   moduleName: ModuleName;
-  code: string;
+  esm: string;
+  browser: string;
   declaration: string;
 }
 
 interface ImportData {
   modules: Record<string, number>;
-  code: string[];
+  esm: string[];
+  browser: string[];
   declaration: string[];
 }
 
@@ -100,17 +102,19 @@ function addVersionAliases(modules: Record<string, number>, moduleName: ModuleNa
 export function buildImportData(entries: readonly VersionEntry[]): ImportData {
   const orderedEntries = [...entries].sort(compareTagOrder);
   const modules: Record<string, number> = {};
-  const code = compressStrings(orderedEntries.map((entry) => entry.code), 'code');
-  const declaration = compressStrings(orderedEntries.map((entry) => entry.declaration), 'declaration');
+  const esm = compressStrings(orderedEntries.map((entry) => entry.esm), 'esm');
+  const firstEsm = orderedEntries[0]?.esm ?? '';
+  const browser = compressStrings(orderedEntries.map((entry) => entry.browser), 'browser', firstEsm);
+  const declaration = compressStrings(orderedEntries.map((entry) => entry.declaration), 'declaration', firstEsm);
   const indexByTag = new Map(orderedEntries.map((entry, index) => [entry.tag, index]));
   const add = (specifier: string, tag: VersionEntry): void => {
     const index = indexByTag.get(tag.tag);
-    if (index === undefined) throw new Error(`Missing code index for ${tag.tag}`);
+    if (index === undefined) throw new Error(`Missing ESM index for ${tag.tag}`);
     modules[specifier] = index;
   };
   const addVersion = (specifier: string, tag: VersionEntry): void => {
     const index = indexByTag.get(tag.tag);
-    if (index === undefined) throw new Error(`Missing code index for ${tag.tag}`);
+    if (index === undefined) throw new Error(`Missing ESM index for ${tag.tag}`);
     addVersionAliases(modules, tag.moduleName, specifier, index);
   };
   const stableTags = orderedEntries.filter((entry) => entry.channel === 'latest');
@@ -156,27 +160,32 @@ export function buildImportData(entries: readonly VersionEntry[]): ImportData {
     for (const [version, tag] of byVersion) addVersion(`${version}-${channel}`, tag);
   }
 
-  return { modules, code, declaration };
+  return { modules, esm, browser, declaration };
 }
 
 export function formatVersionsModule(data: ImportData): string {
   return [
     `export const modules = ${JSON.stringify(data.modules, null, 2)} as const;`,
-    `export const code = ${JSON.stringify(data.code, null, 2)} as const;`,
+    `export const esm = ${JSON.stringify(data.esm, null, 2)} as const;`,
+    `export const browser = ${JSON.stringify(data.browser, null, 2)} as const;`,
     `export const declaration = ${JSON.stringify(data.declaration, null, 2)} as const;`,
     '',
   ].join('\n');
 }
 
-function compressStrings(values: readonly string[], field: 'code' | 'declaration'): string[] {
+function compressStrings(
+  values: readonly string[],
+  field: 'esm' | 'browser' | 'declaration',
+  initialDictionary = '',
+): string[] {
   const compressed: string[] = [];
-  let dictionary = '';
+  let dictionary = initialDictionary;
   for (const value of values) {
     compressed.push(compressStr77(dictionary, value));
     dictionary = value;
   }
 
-  dictionary = '';
+  dictionary = initialDictionary;
   for (let index = 0; index < values.length; index += 1) {
     const original = values[index];
     const encoded = compressed[index];
@@ -192,13 +201,14 @@ function compressStrings(values: readonly string[], field: 'code' | 'declaration
 }
 
 export function formatTagSummary(entries: readonly VersionEntry[], data: ImportData): string {
-  const lines = ['Tag summary (code + declaration, UTF-8 sizes):'];
+  const lines = ['Tag summary (ESM + browser + declaration, UTF-8 sizes):'];
   const orderedEntries = [...entries].sort(compareTagOrder);
 
   for (const [index, entry] of orderedEntries.entries()) {
-    const compressedCode = data.code[index];
+    const compressedEsm = data.esm[index];
+    const compressedBrowser = data.browser[index];
     const compressedDeclaration = data.declaration[index];
-    if (compressedCode === undefined || compressedDeclaration === undefined) {
+    if (compressedEsm === undefined || compressedBrowser === undefined || compressedDeclaration === undefined) {
       throw new Error(`Missing compressed data for ${entry.tag}`);
     }
 
@@ -206,8 +216,12 @@ export function formatTagSummary(entries: readonly VersionEntry[], data: ImportD
       .filter(([, codeIndex]) => codeIndex === index)
       .map(([name]) => name)
       .sort((left, right) => left.localeCompare(right));
-    const originalBytes = Buffer.byteLength(entry.code, 'utf8') + Buffer.byteLength(entry.declaration, 'utf8');
-    const compressedBytes = Buffer.byteLength(compressedCode, 'utf8') + Buffer.byteLength(compressedDeclaration, 'utf8');
+    const originalBytes = Buffer.byteLength(entry.esm, 'utf8') +
+      Buffer.byteLength(entry.browser, 'utf8') +
+      Buffer.byteLength(entry.declaration, 'utf8');
+    const compressedBytes = Buffer.byteLength(compressedEsm, 'utf8') +
+      Buffer.byteLength(compressedBrowser, 'utf8') +
+      Buffer.byteLength(compressedDeclaration, 'utf8');
 
     lines.push(
       `- ${entry.tag} | imports: ${importNames.join(', ')} | original: ${(originalBytes / 1024).toFixed(2)} KB | compressed: ${(compressedBytes / 1024).toFixed(2)} KB`,
@@ -282,16 +296,26 @@ function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
-async function readBuiltModule(repositoryPath: string): Promise<{ moduleName: ModuleName; code: string }> {
+async function readBuiltModule(repositoryPath: string): Promise<{ moduleName: ModuleName; esm: string }> {
   const esmPath = join(repositoryPath, 'dist', 'esm');
   for (const moduleName of MODULE_NAMES) {
     try {
-      return { moduleName, code: await readFile(join(esmPath, `${moduleName}.mjs`), 'utf8') };
+      return { moduleName, esm: await readFile(join(esmPath, `${moduleName}.mjs`), 'utf8') };
     } catch (error) {
       if (!isMissingFileError(error)) throw error;
     }
   }
   throw new Error(`Could not find ${MODULE_NAMES.map((name) => `dist/esm/${name}.mjs`).join(' or ')}`);
+}
+
+async function readBrowserModule(repositoryPath: string, moduleName: ModuleName): Promise<string> {
+  const browserPath = join(repositoryPath, 'dist', 'browser');
+  try {
+    return await readFile(join(browserPath, `${moduleName}.js`), 'utf8');
+  } catch (error) {
+    if (!isMissingFileError(error)) throw error;
+    throw new Error(`Could not find dist/browser/${moduleName}.js`);
+  }
 }
 
 async function readDeclaration(repositoryPath: string, moduleName: ModuleName): Promise<string> {
@@ -325,7 +349,8 @@ async function processTag(repositoryPath: string, tag: VersionTag): Promise<Vers
     return {
       ...tag,
       moduleName,
-      code: builtModule.code,
+      esm: builtModule.esm,
+      browser: await readBrowserModule(repositoryPath, moduleName),
       declaration: await readDeclaration(repositoryPath, moduleName),
     };
   } catch (error) {
@@ -334,7 +359,8 @@ async function processTag(repositoryPath: string, tag: VersionTag): Promise<Vers
     return {
       ...tag,
       moduleName,
-      code: `export {}; throw new Error(${JSON.stringify(message)});`,
+      esm: `export {}; throw new Error(${JSON.stringify(message)});`,
+      browser: `throw new Error(${JSON.stringify(message)});`,
       declaration: 'export {};',
     };
   }

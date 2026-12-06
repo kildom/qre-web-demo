@@ -49,18 +49,20 @@ describe('qre-update version handling', () => {
   });
 
   it('maps aliases to the highest matching stable or channel version', () => {
-    const sharedCode = 'export const implementation = "shared body";\n'.repeat(10);
+    const sharedEsm = 'export const implementation = "shared body";\n'.repeat(10);
+    const sharedBrowser = 'globalThis.qre = { implementation: "shared body" };\n'.repeat(10);
     const sharedDeclaration = 'export declare const implementation: string;\n'.repeat(10);
     const entries = [
-      { ...parseTag('v1.3.0-beta.2', 4), moduleName: 'qre' as const, code: `${sharedCode}beta 2`, declaration: `${sharedDeclaration}beta 2` },
-      { ...parseTag('v0.3.0', 0), moduleName: 'con-reg-exp' as const, code: `${sharedCode}stable 0.3`, declaration: `${sharedDeclaration}stable 0.3` },
-      { ...parseTag('v1.2.0', 2), moduleName: 'qre' as const, code: `${sharedCode}stable 1.2`, declaration: `${sharedDeclaration}stable 1.2` },
-      { ...parseTag('v1.3.0-beta.1', 3), moduleName: 'qre' as const, code: `${sharedCode}beta 1`, declaration: `${sharedDeclaration}beta 1` },
-      { ...parseTag('v1.0.0', 1), moduleName: 'qre' as const, code: `${sharedCode}stable 1.0`, declaration: `${sharedDeclaration}stable 1.0` },
+      { ...parseTag('v1.3.0-beta.2', 4), moduleName: 'qre' as const, esm: `${sharedEsm}beta 2`, browser: `${sharedBrowser}beta 2`, declaration: `${sharedDeclaration}beta 2` },
+      { ...parseTag('v0.3.0', 0), moduleName: 'con-reg-exp' as const, esm: `${sharedEsm}stable 0.3`, browser: `${sharedBrowser}stable 0.3`, declaration: `${sharedDeclaration}stable 0.3` },
+      { ...parseTag('v1.2.0', 2), moduleName: 'qre' as const, esm: `${sharedEsm}stable 1.2`, browser: `${sharedBrowser}stable 1.2`, declaration: `${sharedDeclaration}stable 1.2` },
+      { ...parseTag('v1.3.0-beta.1', 3), moduleName: 'qre' as const, esm: `${sharedEsm}beta 1`, browser: `${sharedBrowser}beta 1`, declaration: `${sharedDeclaration}beta 1` },
+      { ...parseTag('v1.0.0', 1), moduleName: 'qre' as const, esm: `${sharedEsm}stable 1.0`, browser: `${sharedBrowser}stable 1.0`, declaration: `${sharedDeclaration}stable 1.0` },
     ];
 
     const data = buildImportData(entries);
-    const orderedCodes = [`${sharedCode}beta 2`, `${sharedCode}beta 1`, `${sharedCode}stable 1.2`, `${sharedCode}stable 1.0`, `${sharedCode}stable 0.3`];
+    const orderedEsm = [`${sharedEsm}beta 2`, `${sharedEsm}beta 1`, `${sharedEsm}stable 1.2`, `${sharedEsm}stable 1.0`, `${sharedEsm}stable 0.3`];
+    const orderedBrowser = [`${sharedBrowser}beta 2`, `${sharedBrowser}beta 1`, `${sharedBrowser}stable 1.2`, `${sharedBrowser}stable 1.0`, `${sharedBrowser}stable 0.3`];
     const orderedDeclarations = [`${sharedDeclaration}beta 2`, `${sharedDeclaration}beta 1`, `${sharedDeclaration}stable 1.2`, `${sharedDeclaration}stable 1.0`, `${sharedDeclaration}stable 0.3`];
     expect(data.modules).toMatchObject({
       qre: 2,
@@ -77,45 +79,59 @@ describe('qre-update version handling', () => {
     });
     expect(data.modules).not.toHaveProperty('qre@v0.3.0');
 
-    let previousCode = '';
-    const decodedCode = data.code.map((compressed) => {
-      const value = decompressStr77(previousCode, compressed);
-      previousCode = value;
+    let previousEsm = '';
+    const decodedEsm = data.esm.map((compressed) => {
+      const value = decompressStr77(previousEsm, compressed);
+      previousEsm = value;
       return value;
     });
-    let previousDeclaration = '';
+    let previousBrowser = orderedEsm[0]!;
+    const decodedBrowser = data.browser.map((compressed) => {
+      const value = decompressStr77(previousBrowser, compressed);
+      previousBrowser = value;
+      return value;
+    });
+    let previousDeclaration = orderedEsm[0]!;
     const decodedDeclarations = data.declaration.map((compressed) => {
       const value = decompressStr77(previousDeclaration, compressed);
       previousDeclaration = value;
       return value;
     });
-    expect(decodedCode).toEqual(orderedCodes);
+    expect(decodedEsm).toEqual(orderedEsm);
+    expect(decodedBrowser).toEqual(orderedBrowser);
     expect(decodedDeclarations).toEqual(orderedDeclarations);
-    expect(data.code[1]).toBe(compressStr77(orderedCodes[0]!, orderedCodes[1]!));
-    expect(data.code[1]).not.toBe(compressStr77('', orderedCodes[1]!));
+    expect(data.esm[0]).toBe(compressStr77('', orderedEsm[0]!));
+    expect(data.esm[1]).toBe(compressStr77(orderedEsm[0]!, orderedEsm[1]!));
+    expect(data.browser[0]).toBe(compressStr77(orderedEsm[0]!, orderedBrowser[0]!));
+    expect(data.browser[1]).toBe(compressStr77(orderedBrowser[0]!, orderedBrowser[1]!));
+    expect(data.declaration[0]).toBe(compressStr77(orderedEsm[0]!, orderedDeclarations[0]!));
+    expect(data.declaration[1]).toBe(compressStr77(orderedDeclarations[0]!, orderedDeclarations[1]!));
   });
 
   it('summarizes import names and byte sizes to two decimal places', () => {
     const entries = [{
       ...parseTag('v1.2.3', 0),
       moduleName: 'qre' as const,
-      code: 'a'.repeat(1024),
+      esm: 'a'.repeat(1024),
+      browser: 'b'.repeat(1024),
       declaration: 'declare qre;',
     }];
     const summary = formatTagSummary(entries, buildImportData(entries));
 
-    expect(summary).toContain('Tag summary (code + declaration, UTF-8 sizes):');
-    expect(summary).toMatch(/- v1\.2\.3 \| imports: .*qre@v1\.2\.3.* \| original: 1\.01 KB \| compressed: \d+\.\d{2} KB/);
+    expect(summary).toContain('Tag summary (ESM + browser + declaration, UTF-8 sizes):');
+    expect(summary).toMatch(/- v1\.2\.3 \| imports: .*qre@v1\.2\.3.* \| original: 2\.01 KB \| compressed: \d+\.\d{2} KB/);
   });
 
   it('formats the registry as a TypeScript module with the requested exports', () => {
     expect(formatVersionsModule({
       modules: { qre: 0 },
-      code: ['export const qre = true;'],
+      esm: ['export const qre = true;'],
+      browser: ['globalThis.qre = true;'],
       declaration: ['export declare const qre: true;'],
     })).toBe([
       'export const modules = {\n  "qre": 0\n} as const;',
-      'export const code = [\n  "export const qre = true;"\n] as const;',
+      'export const esm = [\n  "export const qre = true;"\n] as const;',
+      'export const browser = [\n  "globalThis.qre = true;"\n] as const;',
       'export const declaration = [\n  "export declare const qre: true;"\n] as const;',
       '',
     ].join('\n'));

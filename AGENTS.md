@@ -46,9 +46,9 @@ Vite emits `frame.html` as a self-contained document with its script and styles 
 
 - `scripts/qre-update.ts` builds supported QRE release tags and generates `src/qre/versions.ts`; run it explicitly with `npm run qre-update -- [remote]`.
 - The updater uses a temporary work directory under the ignored project `temp/` directory. It is intentionally not part of the build because processing release tags can take a while.
-- The generated module exports `modules` (specifier-to-index mappings), `code`, and `declaration`.
-- `code` and `declaration` arrays are ordered from higher to lower versions and compressed separately with `str77`; each item uses the previous uncompressed item as its dictionary, with an empty initial dictionary.
-- `src/qre/qreSources.ts` resolves a module alias to its source/declaration and caches sequential decompression results.
+- The generated module exports `modules` (specifier-to-index mappings), `esm`, `browser`, and `declaration`.
+- The arrays are ordered from higher to lower versions and compressed separately with `str77`; ESM uses the previous ESM item as its dictionary, starting empty. Browser and declaration arrays use the first ESM item as the initial dictionary, then the previous item in their own array.
+- `src/qre/qreSources.ts` resolves a module alias to its ESM/browser source or declaration and caches sequential decompression results.
 
 ## RPC
 
