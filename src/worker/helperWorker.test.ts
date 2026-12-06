@@ -29,7 +29,14 @@ describe('helper worker RPC API', () => {
       const value = 'QRE helper worker compression';
       const compressed = await rpc.call('compress', value);
       expect(typeof compressed).toBe('string');
-      await expect(rpc.call('decompress', compressed)).resolves.toBe(value);
+      await expect(rpc.call('decompress', compressed, 3)).resolves.toBe(value);
+
+      const legacyFile = 'legacy.js\0import cre from "con-reg-exp";\nconst greeting = "Hello, QRE";';
+      await expect(rpc.call(
+        'decompress',
+        'gwS4XlYxAzTukmFxpwTMKUCfpeumVhQoWXNB8k16UWpqCTCTAiNTySM1JydfRyEwyFXJGgA=',
+        2,
+      )).resolves.toBe(legacyFile);
     } finally {
       vi.unstubAllGlobals();
       vi.resetModules();

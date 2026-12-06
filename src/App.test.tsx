@@ -78,6 +78,11 @@ const storage = vi.hoisted(() => {
 const editor = vi.hoisted(() => ({
   onContentChange: undefined as ((content: string) => void) | undefined,
 }));
+const fileSharing = vi.hoisted(() => ({
+  initialize: vi.fn((_callback: unknown) => () => {}),
+  update: vi.fn(),
+  share: vi.fn(async () => {}),
+}));
 const ACTIVE_FILE_ID_KEY = 'qre-web-demo-active-file';
 const SAMPLE_SCRIPT = `\nconst sample = true;\n`;
 const SAMPLE_HTML = `<script type="module" data-file="sample.js" title="Sample script">${SAMPLE_SCRIPT}</script>`;
@@ -94,6 +99,11 @@ vi.mock('./storage/fileStorage.ts', () => ({
 vi.mock('./worker/helperWorkerClient.ts', () => ({
   compress: vi.fn(async (value: string) => `compressed:${value}`),
   decompress: vi.fn(async (value: string) => value),
+}));
+vi.mock('./sharing/fileSharing.ts', () => ({
+  initialize: fileSharing.initialize,
+  update: fileSharing.update,
+  share: fileSharing.share,
 }));
 vi.mock('./sandbox/SandboxOutput.tsx', () => ({ default: () => null }));
 vi.mock('./editor/editor.ts', () => ({
@@ -131,6 +141,10 @@ beforeEach(() => {
   toastInstance.show.mockClear();
   toastInstance.dismiss.mockClear();
   toastInstance.clear.mockClear();
+  fileSharing.initialize.mockClear();
+  fileSharing.initialize.mockImplementation(() => () => {});
+  fileSharing.update.mockClear();
+  fileSharing.share.mockClear();
 });
 
 afterEach(() => {
@@ -181,6 +195,19 @@ describe('QRE playground', () => {
       1,
       expect.stringContaining('import qre from "qre"'),
     );
+  });
+
+  it('initializes share-link updates and copies the current URL from the Share button', async () => {
+    render(<App />);
+    await screen.findByRole('tab', { name: /Intro\.js/ });
+
+    await waitFor(() => {
+      expect(fileSharing.initialize).toHaveBeenCalledOnce();
+      expect(fileSharing.update).toHaveBeenCalledWith('Intro.js', expect.stringContaining('import qre'));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+
+    await waitFor(() => expect(fileSharing.share).toHaveBeenCalledOnce());
   });
 
   it('loads samples and opens an existing file with the same name and content', async () => {

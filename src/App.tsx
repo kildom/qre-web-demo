@@ -35,17 +35,12 @@ import {
   type FileInfo,
 } from './storage/fileStorage.ts';
 import SandboxOutput from './sandbox/SandboxOutput.tsx';
-import { compress, decompress } from './worker/helperWorkerClient.ts';
+import { initialize as initializeSharing, share, update as updateSharedFile } from './sharing/fileSharing.ts';
 
 const INITIAL_FILE_NAME = 'Intro.js';
 const INITIAL_FILE_CONTENT = `// Import Quick Regular Expressions\nimport qre from "qre";\n\nconst yourExpression = qre\`\`;\n`;
 const ACTIVE_FILE_ID_KEY = 'qre-web-demo-active-file';
 const ERROR_TOAST_KEY = 'qre-playground-error';
-
-interface SharedFile {
-  name: string;
-  content: string;
-}
 
 interface SampleScript {
   name: string;
@@ -66,6 +61,7 @@ export default function App() {
   const [editorContent, setEditorContentState] = useState('');
   const [storageReady, setStorageReady] = useState(false);
   const [editorReady, setEditorReady] = useState(false);
+  const [sharingReady, setSharingReady] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [samples, setSamples] = useState<readonly SampleScript[]>([]);
   const [samplesLoaded, setSamplesLoaded] = useState(false);
@@ -126,6 +122,23 @@ export default function App() {
     }
   }, [reportError]);
 
+  const openSharedFile = useCallback(async (name: string, content: string): Promise<void> => {
+    try {
+      const existingFile = await findFileWithNameAndContent(filesRef.current, name, content);
+      let id = existingFile?.id;
+      if (id === undefined) {
+        id = await createFile(name, nextFileOrder(filesRef.current), content);
+        const currentFiles = await listFiles();
+        filesRef.current = currentFiles;
+        setFiles(currentFiles);
+      }
+      await activateFile(id);
+      dismissToast(ERROR_TOAST_KEY);
+    } catch (error) {
+      reportError('Could not open the shared file', error);
+    }
+  }, [activateFile, reportError]);
+
   useEffect(() => {
     let active = true;
     void loadSamples()
@@ -163,6 +176,7 @@ export default function App() {
     }
 
     let active = true;
+    let stopSharing: (() => void) | undefined;
     void initializeEditor(editorHost, handleEditorContentChange)
       .then(async () => {
         if (!active) return;
@@ -171,28 +185,9 @@ export default function App() {
         if (!active) return;
 
         let currentFiles = await listFiles();
-        const sharedFile = await readSharedFile().catch((error: unknown) => {
-          reportError('Could not load the shared file', error);
-          return undefined;
-        });
-        let preferredFileId: FileId | undefined;
-
-        if (sharedFile) {
-          const existingFile = await findFileWithContent(currentFiles, sharedFile.content);
-          if (existingFile) {
-            preferredFileId = existingFile.id;
-          } else {
-            preferredFileId = await createFile(
-              sharedFile.name,
-              nextFileOrder(currentFiles),
-              sharedFile.content,
-            );
-            currentFiles = await listFiles();
-          }
-        }
 
         if (currentFiles.length === 0) {
-          preferredFileId = await createFile(INITIAL_FILE_NAME, 0, INITIAL_FILE_CONTENT);
+          await createFile(INITIAL_FILE_NAME, 0, INITIAL_FILE_CONTENT);
           currentFiles = await listFiles();
         }
 
@@ -202,17 +197,23 @@ export default function App() {
         storageReadyRef.current = true;
         setStorageReady(true);
         let savedFileId: FileId | undefined;
-        if (preferredFileId === undefined) {
-          try {
-            savedFileId = readSavedActiveFileId();
-          } catch (error) {
-            reportError('Could not restore the active file', error);
-          }
+        try {
+          savedFileId = readSavedActiveFileId();
+        } catch (error) {
+          reportError('Could not restore the active file', error);
         }
-        const selectedId = preferredFileId
-          ?? currentFiles.find((file) => file.id === savedFileId)?.id
+        const selectedId = currentFiles.find((file) => file.id === savedFileId)?.id
           ?? currentFiles[0]?.id;
-        if (selectedId !== undefined) void activateFile(selectedId);
+        if (selectedId !== undefined) await activateFile(selectedId);
+        if (!active) return;
+        stopSharing = initializeSharing((result) => {
+          if (result.status === 'failed') {
+            reportError('Could not load the shared file', new Error(result.message));
+            return;
+          }
+          void openSharedFile(result.name, result.content);
+        });
+        setSharingReady(true);
       })
       .catch((error: unknown) => {
         if (active) reportError('Could not initialize the playground', error);
@@ -220,8 +221,15 @@ export default function App() {
 
     return () => {
       active = false;
+      stopSharing?.();
     };
-  }, [activateFile, handleEditorContentChange, reportError]);
+  }, [activateFile, handleEditorContentChange, openSharedFile, reportError]);
+
+  useEffect(() => {
+    if (!sharingReady || activeFileId === null) return;
+    const file = files.find((candidate) => candidate.id === activeFileId);
+    if (file) updateSharedFile(file.name, editorContent);
+  }, [activeFileId, editorContent, files, sharingReady]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -366,10 +374,7 @@ export default function App() {
     const file = filesRef.current.find((candidate) => candidate.id === activeFileIdRef.current);
     if (!file) return;
     try {
-      const payload = await compress(JSON.stringify({ name: file.name, content: editorContent }));
-      const url = new URL(window.location.href);
-      url.hash = `share=${encodeURIComponent(payload)}`;
-      await navigator.clipboard.writeText(url.toString());
+      await share();
       dismissToast(ERROR_TOAST_KEY);
       showToast({
         message: 'Share link copied to the clipboard.',
@@ -564,35 +569,6 @@ export default function App() {
       </Dialog>
     </main>
   );
-}
-
-async function readSharedFile(): Promise<SharedFile | undefined> {
-  const prefix = '#share=';
-  if (!window.location.hash.startsWith(prefix)) return undefined;
-
-  const encoded = decodeURIComponent(window.location.hash.slice(prefix.length));
-  const value: unknown = JSON.parse(await decompress(encoded));
-  if (
-    typeof value !== 'object'
-    || value === null
-    || !('name' in value)
-    || typeof value.name !== 'string'
-    || !('content' in value)
-    || typeof value.content !== 'string'
-  ) {
-    throw new Error('The shared file data is invalid.');
-  }
-  return { name: value.name, content: value.content };
-}
-
-async function findFileWithContent(
-  currentFiles: readonly FileInfo[],
-  content: string,
-): Promise<FileInfo | undefined> {
-  for (const file of currentFiles) {
-    if (await getFileContent(file.id) === content) return file;
-  }
-  return undefined;
 }
 
 async function findFileWithNameAndContent(
