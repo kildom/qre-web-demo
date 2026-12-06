@@ -93,13 +93,9 @@ body {
   gap: 8px;
 }
 
-.tabs-row .bp6-tab[draggable="true"] {
+.tabs-row .bp6-tab {
   position: relative;
-  cursor: grab;
-}
-
-.tabs-row .bp6-tab[draggable="true"]:active {
-  cursor: grabbing;
+  cursor: default !important;
 }
 
 .file-tab-dragging {

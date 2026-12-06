@@ -334,6 +334,25 @@ export default function App() {
     }
   }
 
+  function updateTabDropTarget(clientX: number): void {
+    if (draggedFileIdRef.current === null) return;
+
+    const tabElements = document.querySelectorAll<HTMLElement>('.tabs-row .bp6-tab[data-tab-id]');
+    const targetElement = [...tabElements].find((element) => {
+      const bounds = element.getBoundingClientRect();
+      return clientX < bounds.left + bounds.width / 2;
+    }) ?? tabElements.item(tabElements.length - 1);
+    const targetId = targetElement?.dataset.tabId;
+    const targetFile = filesRef.current.find((file) => String(file.id) === targetId);
+    if (!targetFile) return;
+
+    const bounds = targetElement.getBoundingClientRect();
+    const position = clientX < bounds.left + bounds.width / 2 ? 'before' : 'after';
+    const nextTarget = { id: targetFile.id, position } satisfies TabDropTarget;
+    dropTargetRef.current = nextTarget;
+    setDropTarget(nextTarget);
+  }
+
   async function shareCurrentFile(): Promise<void> {
     const file = filesRef.current.find((candidate) => candidate.id === activeFileIdRef.current);
     if (!file) return;
@@ -393,7 +412,27 @@ export default function App() {
         </Navbar>
       </div>
 
-      <div className="tabs-row">
+      <div
+        className="tabs-row"
+        onDragOver={(event) => {
+          if (draggedFileIdRef.current === null) return;
+          event.preventDefault();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+          updateTabDropTarget(event.clientX);
+        }}
+        onDrop={(event) => {
+          if (draggedFileIdRef.current === null) return;
+          event.preventDefault();
+          updateTabDropTarget(event.clientX);
+          const sourceId = draggedFileIdRef.current;
+          const target = dropTargetRef.current;
+          draggedFileIdRef.current = null;
+          dropTargetRef.current = null;
+          setDraggedFileId(null);
+          setDropTarget(null);
+          if (sourceId !== null && target !== null) void moveFileTab(sourceId, target);
+        }}
+      >
         <Tabs
           selectedTabId={activeFileId ?? undefined}
           large
@@ -425,29 +464,6 @@ export default function App() {
                   event.dataTransfer.effectAllowed = 'move';
                   event.dataTransfer.setData('text/plain', JSON.stringify(file.id));
                 }
-              }}
-              onDragOver={(event) => {
-                if (draggedFileIdRef.current !== null) {
-                  event.preventDefault();
-                  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-                  const bounds = event.currentTarget.getBoundingClientRect();
-                  const position = event.clientX < bounds.left + bounds.width / 2 ? 'before' : 'after';
-                  const nextTarget = { id: file.id, position } satisfies TabDropTarget;
-                  dropTargetRef.current = nextTarget;
-                  setDropTarget(nextTarget);
-                }
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                const sourceId = draggedFileIdRef.current;
-                const target = dropTargetRef.current?.id === file.id
-                  ? dropTargetRef.current
-                  : { id: file.id, position: 'before' as const };
-                draggedFileIdRef.current = null;
-                dropTargetRef.current = null;
-                setDraggedFileId(null);
-                setDropTarget(null);
-                if (sourceId !== null) void moveFileTab(sourceId, target);
               }}
               onDragEnd={() => {
                 draggedFileIdRef.current = null;
