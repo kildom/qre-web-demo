@@ -1,6 +1,6 @@
-import { compress, decompress } from './src/compression/stringCompression.ts';
-import { MessageRpc } from './src/rpc/messageRpc.ts';
-import { workerRpcSchemas } from './src/worker/workerRpcSchema.ts';
+import { compress, decompress } from './compression/stringCompression.ts';
+import { MessageRpc } from './rpc/messageRpc.ts';
+import { workerRpcSchemas } from './worker/workerRpcSchema.ts';
 
 const rpc = new MessageRpc((message) => (self as any).postMessage(message));
 

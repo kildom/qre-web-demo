@@ -17,10 +17,10 @@ The original project is at `/home/dok/my/qre-web-demo-old/`. Consult it for prod
 ## Entry points
 
 - `index.html` and `src/main.tsx` are the main page entry point (HTML, TypeScript, and CSS).
-- `frame.ts` is the entry point for TypeScript that will run inside the sandbox iframe.
-- `worker.ts` is the entry point for the worker used by that iframe to run client code.
+- `src/frame.ts` is the entry point for TypeScript that will run inside the sandbox iframe.
+- `src/worker.ts` is the entry point for the worker used by that iframe to run client code.
 
-Vite is configured to emit `frame.js` and `worker.js` as separate build outputs from the TypeScript entry points. `frame.ts` remains a placeholder until the sandbox is implemented; `worker.ts` hosts the compression RPC functions.
+Vite is configured to emit `frame.js` and `worker.js` as separate build outputs from the TypeScript entry points. `src/frame.ts` remains a placeholder until the sandbox is implemented; `src/worker.ts` hosts the compression RPC functions.
 
 ## File storage
 

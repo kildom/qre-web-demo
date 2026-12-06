@@ -11,8 +11,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: resolve(projectRoot, 'index.html'),
-        frame: resolve(projectRoot, 'frame.ts'),
-        worker: resolve(projectRoot, 'worker.ts'),
+        frame: resolve(projectRoot, 'src/frame.ts'),
+        worker: resolve(projectRoot, 'src/worker.ts'),
       },
       output: {
         entryFileNames: (chunk) =>

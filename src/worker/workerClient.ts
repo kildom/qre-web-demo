@@ -26,7 +26,7 @@ function getRpc(): MessageRpc {
     return workerRpc;
   }
 
-  const workerPath = `${import.meta.env.BASE_URL}${import.meta.env.DEV ? 'worker.ts' : 'worker.js'}`;
+  const workerPath = `${import.meta.env.BASE_URL}${import.meta.env.DEV ? 'src/worker.ts' : 'worker.js'}`;
   const worker = new Worker(workerPath, { type: 'module', name: 'QRE worker' });
   const rpc = new MessageRpc((message) => worker.postMessage(message));
 
