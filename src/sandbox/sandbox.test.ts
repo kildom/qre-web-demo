@@ -41,10 +41,8 @@ describe('sandbox iframe lifecycle', () => {
     fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const content = url.endsWith('/frame.html')
-        ? '<style>/* CSS */</style><script type="module">/* JS */</script>'
-        : url.endsWith('/frame.js')
-          ? 'console.log(`$`, "$&", "$`");'
-          : '.linked-style { color: blue; }';
+        ? '<!doctype html><html><head><style>.frame-style { color: blue; }</style></head><body><script type="module">console.log(`$`, "$&", "$`");</script></body></html>'
+        : '';
       return {
         ok: true,
         status: 200,
@@ -57,8 +55,6 @@ describe('sandbox iframe lifecycle', () => {
 
   afterEach(() => {
     document.body.replaceChildren();
-    document.head.querySelectorAll('link[data-sandbox-test], style[data-sandbox-test]')
-      .forEach((element) => element.remove());
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     restoreProperty(URL, 'createObjectURL', originalCreateObjectUrl);
@@ -66,17 +62,7 @@ describe('sandbox iframe lifecycle', () => {
     restoreProperty(HTMLIFrameElement.prototype, 'src', originalIframeSrc);
   });
 
-  it('inlines frame assets, runs code through RPC, and reuses the blob on reload', async () => {
-    const stylesheetLink = document.createElement('link');
-    stylesheetLink.rel = 'stylesheet';
-    stylesheetLink.href = '/sandbox-test.css';
-    stylesheetLink.dataset.sandboxTest = 'true';
-    document.head.append(stylesheetLink);
-    const inlineStyle = document.createElement('style');
-    inlineStyle.dataset.sandboxTest = 'true';
-    inlineStyle.textContent = '.inline-style { color: red; }';
-    document.head.append(inlineStyle);
-
+  it('loads one standalone frame document and reuses its blob while reloading RPC', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const initializeRpcSpy = vi.spyOn(MessageRpc.prototype, 'init');
@@ -86,10 +72,9 @@ describe('sandbox iframe lifecycle', () => {
     const originalFrameUrl = firstIframe?.getAttribute('src');
 
     expect(firstIframe?.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(await readBlobText(createdBlobs[0]!)).toContain('console.log(`$`, "$&", "$`");');
-    expect(await readBlobText(createdBlobs[0]!)).toContain('.linked-style { color: blue; }');
-    expect(await readBlobText(createdBlobs[0]!)).toContain('.inline-style { color: red; }');
+    expect(await readBlobText(createdBlobs[0]!)).toContain('.frame-style { color: blue; }');
 
     await run('const value = 1;', 'module');
     expect(runRpcSpy).toHaveBeenCalledWith('run', 'const value = 1;', 'module');
@@ -103,8 +88,15 @@ describe('sandbox iframe lifecycle', () => {
     expect(reloadedIframe).not.toBe(firstIframe);
     expect(reloadedIframe?.getAttribute('src')).toBe(originalFrameUrl);
     expect(initializeRpcSpy.mock.contexts[1]).not.toBe(firstRpc);
+
+    await reloadSandbox();
+
+    await waitFor(() => expect(initializeRpcSpy).toHaveBeenCalledTimes(3));
+    const reloadedAgainIframe = host.querySelector('iframe');
+    expect(reloadedAgainIframe).not.toBe(reloadedIframe);
+    expect(reloadedAgainIframe?.getAttribute('src')).toBe(originalFrameUrl);
     expect(createObjectUrlMock).toHaveBeenCalledTimes(2);
-    expect(revokeObjectUrlMock).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrlMock).not.toHaveBeenCalled();
   });
 });
 

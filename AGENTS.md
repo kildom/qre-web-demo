@@ -17,10 +17,10 @@ The original project is at `/home/dok/my/qre-web-demo-old/`. Consult it for prod
 ## Entry points
 
 - `index.html` and `src/main.tsx` are the main page entry point (HTML, TypeScript, and CSS).
-- `src/frame.ts` is the entry point for TypeScript that will run inside the sandbox iframe.
+- `frame.html` is the sandbox iframe entry point; `src/frame.ts` provides its RPC code.
 - `src/worker.ts` is the entry point for the worker used by that iframe to run client code.
 
-Vite emits `frame.js` as a standalone bundle and `worker.js` as a separate build output. The frame's `run` RPC currently logs its arguments; `src/worker.ts` hosts the compression RPC functions.
+Vite emits `frame.html` as a self-contained document with its script and styles inlined, and `worker.js` as a standalone build output with no imports. The worker source is embedded in the frame as `workerSource` and logged by `src/frame.ts`; both `/frame.html` and `/worker.js` are served by the dev server. The frame's `run` RPC currently logs its arguments; `src/worker.ts` hosts the compression RPC functions.
 
 ## File storage
 
@@ -42,12 +42,13 @@ Vite emits `frame.js` as a standalone bundle and `worker.js` as a separate build
 - They use fflate's DEFLATE format and the QRE dictionary copied from the old worker for compatibility.
 - `src/compression/str77.ts` provides synchronous string-level compression and decompression with a supplied dictionary. Variable-length literals end with form feed (`\f`); backreferences reference prior dictionary/output data without overlap.
 
-## QRE release import map
+## QRE release registry
 
-- `scripts/qre-update.ts` builds supported QRE release tags and generates the ignored `public/qre-import-map.json`; run it explicitly with `npm run qre-update -- [remote]`.
+- `scripts/qre-update.ts` builds supported QRE release tags and generates `src/qre/versions.ts`; run it explicitly with `npm run qre-update -- [remote]`.
 - The updater uses a temporary work directory under the ignored project `temp/` directory. It is intentionally not part of the build because processing release tags can take a while.
-- Vite copies the generated public JSON into `dist` during a normal build.
-- Import-map `code` and `declaration` arrays are ordered from lower to higher versions and compressed separately with `str77`; each item uses the previous uncompressed item as its dictionary, with an empty initial dictionary.
+- The generated module exports `modules` (specifier-to-index mappings), `code`, and `declaration`.
+- `code` and `declaration` arrays are ordered from higher to lower versions and compressed separately with `str77`; each item uses the previous uncompressed item as its dictionary, with an empty initial dictionary.
+- `src/qre/qreSources.ts` resolves a module alias to its source/declaration and caches sequential decompression results.
 
 ## RPC
 
@@ -60,11 +61,11 @@ Vite emits `frame.js` as a standalone bundle and `worker.js` as a separate build
 
 ## Sandbox experiment
 
-- `src/sandbox/sandbox.ts` loads `public/frame.html`, the frame script, and page stylesheet resources, then inlines them into a blob URL for an `allow-scripts` iframe.
+- `src/sandbox/sandbox.ts` loads the standalone `frame.html` and creates a blob URL for an `allow-scripts` iframe.
 - The module is a singleton: it creates and retains one frame blob URL, exposes `initializeSandbox()`, `reloadSandbox()`, and the `run(code, type)` RPC function.
 - Reload navigates the current iframe to an empty blob, removes it, and creates a fresh iframe using the original blob URL and a new `MessageRpc` instance.
 - The frame's `run` RPC currently logs its arguments; user-code execution is not implemented yet.
-- Vite serves and builds `frame.js` as a standalone bundle so its code can be inlined into the sandbox blob.
+- Vite serves and builds the complete frame document for both development and production.
 - `src/sandbox/SandboxExperiment.tsx` provides the Reload-button UI experiment.
 
 ## Tests and commands

@@ -3,4 +3,4 @@ dist/
 coverage/
 .vite/
 /temp/
-public/qre-import-map.json
+/src/qre/versions.ts

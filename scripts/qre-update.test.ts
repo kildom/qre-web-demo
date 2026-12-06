@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compress as compressStr77, decompress as decompressStr77 } from '../src/compression/str77.ts';
-import { buildImportData, filterVersionTags, formatTagSummary, parseVersionTag } from './qre-update.ts';
+import { buildImportData, filterVersionTags, formatTagSummary, formatVersionsModule, parseVersionTag } from './qre-update.ts';
 
 type ParsedVersionTag = NonNullable<ReturnType<typeof parseVersionTag>>;
 
@@ -49,31 +49,33 @@ describe('qre-update version handling', () => {
   });
 
   it('maps aliases to the highest matching stable or channel version', () => {
+    const sharedCode = 'export const implementation = "shared body";\n'.repeat(10);
+    const sharedDeclaration = 'export declare const implementation: string;\n'.repeat(10);
     const entries = [
-      { ...parseTag('v1.3.0-beta.2', 4), moduleName: 'qre' as const, code: 'beta 2', declaration: 'declare beta 2' },
-      { ...parseTag('v0.3.0', 0), moduleName: 'con-reg-exp' as const, code: 'stable 0.3', declaration: 'declare 0.3' },
-      { ...parseTag('v1.2.0', 2), moduleName: 'qre' as const, code: 'stable 1.2', declaration: 'declare 1.2' },
-      { ...parseTag('v1.3.0-beta.1', 3), moduleName: 'qre' as const, code: 'beta 1', declaration: 'declare beta 1' },
-      { ...parseTag('v1.0.0', 1), moduleName: 'qre' as const, code: 'stable 1.0', declaration: 'declare 1.0' },
+      { ...parseTag('v1.3.0-beta.2', 4), moduleName: 'qre' as const, code: `${sharedCode}beta 2`, declaration: `${sharedDeclaration}beta 2` },
+      { ...parseTag('v0.3.0', 0), moduleName: 'con-reg-exp' as const, code: `${sharedCode}stable 0.3`, declaration: `${sharedDeclaration}stable 0.3` },
+      { ...parseTag('v1.2.0', 2), moduleName: 'qre' as const, code: `${sharedCode}stable 1.2`, declaration: `${sharedDeclaration}stable 1.2` },
+      { ...parseTag('v1.3.0-beta.1', 3), moduleName: 'qre' as const, code: `${sharedCode}beta 1`, declaration: `${sharedDeclaration}beta 1` },
+      { ...parseTag('v1.0.0', 1), moduleName: 'qre' as const, code: `${sharedCode}stable 1.0`, declaration: `${sharedDeclaration}stable 1.0` },
     ];
 
     const data = buildImportData(entries);
-    const orderedCodes = ['stable 0.3', 'stable 1.0', 'stable 1.2', 'beta 1', 'beta 2'];
-    const orderedDeclarations = ['declare 0.3', 'declare 1.0', 'declare 1.2', 'declare beta 1', 'declare beta 2'];
-    expect(data.imports).toMatchObject({
+    const orderedCodes = [`${sharedCode}beta 2`, `${sharedCode}beta 1`, `${sharedCode}stable 1.2`, `${sharedCode}stable 1.0`, `${sharedCode}stable 0.3`];
+    const orderedDeclarations = [`${sharedDeclaration}beta 2`, `${sharedDeclaration}beta 1`, `${sharedDeclaration}stable 1.2`, `${sharedDeclaration}stable 1.0`, `${sharedDeclaration}stable 0.3`];
+    expect(data.modules).toMatchObject({
       qre: 2,
       'qre@latest': 2,
       'qre@v1': 2,
       'qre@1': 2,
-      'qre@v1.0.0': 1,
+      'qre@v1.0.0': 3,
       'qre@1.2': 2,
-      'qre@beta': 4,
-      'qre@v1-beta': 4,
-      'qre@1.3.0-beta': 4,
-      'con-reg-exp@0': 0,
-      'con-reg-exp@v0.3.0': 0,
+      'qre@beta': 0,
+      'qre@v1-beta': 0,
+      'qre@1.3.0-beta': 0,
+      'con-reg-exp@0': 4,
+      'con-reg-exp@v0.3.0': 4,
     });
-    expect(data.imports).not.toHaveProperty('qre@v0.3.0');
+    expect(data.modules).not.toHaveProperty('qre@v0.3.0');
 
     let previousCode = '';
     const decodedCode = data.code.map((compressed) => {
@@ -104,5 +106,18 @@ describe('qre-update version handling', () => {
 
     expect(summary).toContain('Tag summary (code + declaration, UTF-8 sizes):');
     expect(summary).toMatch(/- v1\.2\.3 \| imports: .*qre@v1\.2\.3.* \| original: 1\.01 KB \| compressed: \d+\.\d{2} KB/);
+  });
+
+  it('formats the registry as a TypeScript module with the requested exports', () => {
+    expect(formatVersionsModule({
+      modules: { qre: 0 },
+      code: ['export const qre = true;'],
+      declaration: ['export declare const qre: true;'],
+    })).toBe([
+      'export const modules = {\n  "qre": 0\n} as const;',
+      'export const code = [\n  "export const qre = true;"\n] as const;',
+      'export const declaration = [\n  "export declare const qre: true;"\n] as const;',
+      '',
+    ].join('\n'));
   });
 });
