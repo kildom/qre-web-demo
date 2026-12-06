@@ -5,14 +5,18 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  Intent,
   Icon,
   InputGroup,
   Menu,
   MenuItem,
   Navbar,
+  OverlayToaster,
   PopoverNext,
   Tab,
   Tabs,
+  type ToastProps,
+  type Toaster,
 } from '@blueprintjs/core';
 import { initializeEditor, setEditorContent } from './editor/editor.ts';
 import {
@@ -36,6 +40,7 @@ import { compress, decompress } from './worker/helperWorkerClient.ts';
 const INITIAL_FILE_NAME = 'Intro.js';
 const INITIAL_FILE_CONTENT = `// Import Quick Regular Expressions\nimport qre from "qre";\n\nconst yourExpression = qre\`\`;\n`;
 const ACTIVE_FILE_ID_KEY = 'qre-web-demo-active-file';
+const ERROR_TOAST_KEY = 'qre-playground-error';
 
 interface SharedFile {
   name: string;
@@ -66,8 +71,6 @@ export default function App() {
   const [samplesLoaded, setSamplesLoaded] = useState(false);
   const [renamingFileId, setRenamingFileId] = useState<FileId | null>(null);
   const [renamingValue, setRenamingValue] = useState('');
-  const [appError, setAppError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const editorHostRef = useRef<HTMLDivElement>(null);
   const activeFileIdRef = useRef<FileId | null>(null);
   const filesRef = useRef<readonly FileInfo[]>([]);
@@ -80,8 +83,14 @@ export default function App() {
   const [dropTarget, setDropTarget] = useState<TabDropTarget | null>(null);
 
   const reportError = useCallback((context: string, error: unknown) => {
-    setAppError(`${context}: ${errorToString(error)}`);
     console.error(context, error);
+    showToast({
+      message: `${context}: ${errorToString(error)}`,
+      intent: Intent.DANGER,
+      icon: 'error',
+      isCloseButtonShown: true,
+      timeout: 15000,
+    }, ERROR_TOAST_KEY);
   }, []);
 
   const activateFile = useCallback(async (id: FileId): Promise<void> => {
@@ -254,7 +263,7 @@ export default function App() {
       filesRef.current = currentFiles;
       setFiles(currentFiles);
       await activateFile(id);
-      setAppError(null);
+      dismissToast(ERROR_TOAST_KEY);
     } catch (error) {
       reportError('Could not create a JavaScript file', error);
     }
@@ -280,7 +289,7 @@ export default function App() {
         setFiles(currentFiles);
         await activateFile(id);
       }
-      setAppError(null);
+      dismissToast(ERROR_TOAST_KEY);
     } catch (error) {
       reportError('Could not open the sample', error);
     }
@@ -308,7 +317,7 @@ export default function App() {
     if (name === file.name) return;
     try {
       await renameFile(file.id, name, file.order);
-      setAppError(null);
+      dismissToast(ERROR_TOAST_KEY);
     } catch (error) {
       reportError('Could not rename the file', error);
     }
@@ -328,7 +337,7 @@ export default function App() {
 
     try {
       await reorderFiles(reorderedFiles.map((item) => item.id));
-      setAppError(null);
+      dismissToast(ERROR_TOAST_KEY);
     } catch (error) {
       reportError('Could not reorder the file tabs', error);
     }
@@ -361,8 +370,14 @@ export default function App() {
       const url = new URL(window.location.href);
       url.hash = `share=${encodeURIComponent(payload)}`;
       await navigator.clipboard.writeText(url.toString());
-      setNotice('Share link copied to the clipboard.');
-      setAppError(null);
+      dismissToast(ERROR_TOAST_KEY);
+      showToast({
+        message: 'Share link copied to the clipboard.',
+        intent: Intent.SUCCESS,
+        icon: 'clipboard',
+        isCloseButtonShown: true,
+        timeout: 3000,
+      });
     } catch (error) {
       reportError('Could not create or copy a share link', error);
     }
@@ -516,9 +531,6 @@ export default function App() {
         />
       </div>
 
-      {appError && <div className="app-error" role="alert">{appError}</div>}
-      {notice && <div className="app-notice" role="status">{notice}</div>}
-
       <div className="workspace">
         <section className="editor-panel" aria-label="JavaScript editor">
           <div className="editor-host" ref={editorHostRef} />
@@ -636,4 +648,27 @@ function parseSavedActiveFileId(value: string): FileId {
 
 function errorToString(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+let toasterPromise: Promise<Toaster> | undefined;
+
+function getToaster(): Promise<Toaster> {
+  toasterPromise ??= OverlayToaster.createAsync({ position: 'top' }).catch((error: unknown) => {
+    toasterPromise = undefined;
+    throw error;
+  });
+  return toasterPromise;
+}
+
+function showToast(props: ToastProps, key?: string): void {
+  void getToaster()
+    .then((toaster) => toaster.show(props, key))
+    .catch((error: unknown) => console.error('Could not display a notification.', error));
+}
+
+function dismissToast(key: string): void {
+  if (!toasterPromise) return;
+  void toasterPromise
+    .then((toaster) => toaster.dismiss(key))
+    .catch((error: unknown) => console.error('Could not dismiss a notification.', error));
 }

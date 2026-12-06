@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Intent, OverlayToaster, type Toaster } from '@blueprintjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.tsx';
 
@@ -80,6 +81,12 @@ const editor = vi.hoisted(() => ({
 const ACTIVE_FILE_ID_KEY = 'qre-web-demo-active-file';
 const SAMPLE_SCRIPT = `\nconst sample = true;\n`;
 const SAMPLE_HTML = `<script type="module" data-file="sample.js" title="Sample script">${SAMPLE_SCRIPT}</script>`;
+const toastInstance = {
+  show: vi.fn(() => 'toast-key'),
+  dismiss: vi.fn(),
+  clear: vi.fn(),
+  getToasts: vi.fn(() => []),
+} satisfies Toaster;
 
 vi.mock('./storage/fileStorage.ts', () => ({
   ...storage,
@@ -121,14 +128,40 @@ beforeEach(() => {
   storage.state.fileContentCallback = undefined;
   storage.state.nextId = 0;
   editor.onContentChange = undefined;
+  toastInstance.show.mockClear();
+  toastInstance.dismiss.mockClear();
+  toastInstance.clear.mockClear();
 });
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('QRE playground', () => {
+  it('shows errors as closable, timed toasts instead of bars below the tabs', async () => {
+    vi.spyOn(OverlayToaster, 'createAsync').mockResolvedValue(toastInstance);
+    render(<App />);
+    await screen.findByRole('tab', { name: /Intro\.js/ });
+    storage.createFile.mockRejectedValueOnce(new Error('Storage is full.'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => {
+      expect(toastInstance.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Could not create a JavaScript file: Storage is full.',
+          intent: Intent.DANGER,
+          isCloseButtonShown: true,
+          timeout: 15000,
+        }),
+        'qre-playground-error',
+      );
+    });
+    expect(document.querySelector('.app-error, .app-notice')).toBeNull();
+  });
+
   it('creates a JavaScript starter file and renders the updated toolbar', async () => {
     render(<App />);
 
