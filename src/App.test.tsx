@@ -40,6 +40,14 @@ const storage = vi.hoisted(() => {
       state.files = state.files.map((file) => file.id === String(id) ? { ...file, name } : file);
       state.fileListCallback?.(state.files.map((file) => ({ ...file })));
     }),
+    reorderFiles: vi.fn(async (ids: readonly (string | number)[]) => {
+      state.files = ids.map((id, order) => {
+        const file = state.files.find((candidate) => candidate.id === String(id));
+        if (!file) throw new Error(`Unknown file: ${id}`);
+        return { ...file, order };
+      });
+      state.fileListCallback?.(state.files.map((file) => ({ ...file })));
+    }),
     setFileContent: vi.fn(async (id: string | number, content: string) => {
       state.contents.set(String(id), content);
       const file = state.files.find((candidate) => candidate.id === String(id));
@@ -151,6 +159,34 @@ describe('QRE playground', () => {
     });
 
     await waitFor(() => expect(editorElement.value).toBe('const updatedInAnotherTab = true;'));
+  });
+
+  it('reorders tabs by dragging and persists their new order', async () => {
+    storage.state.files = [
+      { id: 'file-1', name: 'First.js', order: 0 },
+      { id: 'file-2', name: 'Second.js', order: 1 },
+      { id: 'file-3', name: 'Third.js', order: 2 },
+    ];
+    for (const file of storage.state.files) {
+      storage.state.contents.set(file.id, `// ${file.name}`);
+    }
+
+    render(<App />);
+    const firstTab = await screen.findByRole('tab', { name: /First\.js/ });
+    const thirdTab = screen.getByRole('tab', { name: /Third\.js/ });
+
+    fireEvent.dragStart(firstTab);
+    fireEvent.dragOver(thirdTab);
+    expect(thirdTab.classList.contains('file-tab-drop-after')).toBe(true);
+    fireEvent.drop(thirdTab);
+
+    await waitFor(() => {
+      expect(storage.reorderFiles).toHaveBeenCalledWith(['file-2', 'file-3', 'file-1']);
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim()))
+        .toEqual(['Second.js', 'Third.js', 'First.js']);
+    });
   });
 
   it('restores the saved active file and follows a newer selection from another window', async () => {

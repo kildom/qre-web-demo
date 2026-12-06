@@ -93,6 +93,42 @@ body {
   gap: 8px;
 }
 
+.tabs-row .bp6-tab[draggable="true"] {
+  position: relative;
+  cursor: grab;
+}
+
+.tabs-row .bp6-tab[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.file-tab-dragging {
+  opacity: 0.5;
+}
+
+.tabs-row .file-tab-drop-before::before,
+.tabs-row .file-tab-drop-after::after {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  width: 3px;
+  height: 24px;
+  border-radius: 2px;
+  background: #48aff0;
+  box-shadow: 0 0 5px rgb(72 175 240 / 70%);
+  content: "";
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.tabs-row .file-tab-drop-before::before {
+  left: -2px;
+}
+
+.tabs-row .file-tab-drop-after::after {
+  right: -2px;
+}
+
 .close-icon {
   opacity: 0.45;
 }

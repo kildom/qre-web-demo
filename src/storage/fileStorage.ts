@@ -136,6 +136,49 @@ export async function renameFile(id: FileId, name: string, order: number): Promi
   });
 }
 
+export async function reorderFiles(ids: readonly FileId[]): Promise<void> {
+  const requestedIds = new Set(ids);
+  if (requestedIds.size !== ids.length) {
+    throw new RangeError('File IDs to reorder must be unique.');
+  }
+
+  await writeFileStore(async (store) => {
+    const records = (await requestResult(store.getAll()))
+      .filter(isFileRecord)
+      .sort((left, right) => left.order - right.order);
+    const recordsById = new Map(records.map((record) => [record.id, record]));
+    const reorderedRecords: FileRecord[] = [];
+
+    for (const id of ids) {
+      const record = recordsById.get(id);
+      if (!record) {
+        return {
+          value: undefined,
+          changed: false,
+          error: new FileNotFoundError(id),
+        };
+      }
+      reorderedRecords.push(record);
+    }
+
+    for (const record of records) {
+      if (!requestedIds.has(record.id)) {
+        reorderedRecords.push(record);
+      }
+    }
+
+    const changed = reorderedRecords.some((record, order) => record.order !== order);
+    if (!changed) {
+      return { value: undefined, changed: false, error: null };
+    }
+
+    for (const [order, record] of reorderedRecords.entries()) {
+      await requestResult(store.put({ ...record, order }));
+    }
+    return { value: undefined, changed: true, error: null };
+  });
+}
+
 export async function deleteFile(id: FileId): Promise<void> {
   await writeFileStore(async (store) => {
     const record = await requestResult(store.get(id));
