@@ -1,8 +1,8 @@
 import '@blueprintjs/core/lib/css/blueprint.css';
-import '../styles.css';
+import './sandbox.css';
 import { MessageRpc } from '../rpc/messageRpc.ts';
 import { renderErrorHTML } from '../runner/consoleWrapper.ts';
-import { showHTML } from './sandboxOutput.ts';
+import { clearOutput, showHTML } from './sandboxOutput.ts';
 import { sandboxRpcSchemas } from './sandboxRpcSchema.ts';
 import { run } from './sandboxWorkerClient.ts';
 
@@ -16,6 +16,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 });
 
 rpc.registerFunction('run', async (...args: unknown[]) => {
+  clearOutput();
   try {
     const [code] = sandboxRpcSchemas.run.args.parse(args);
     await run(code);

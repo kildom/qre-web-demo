@@ -1,140 +1,478 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, ButtonGroup, Card, H1, H5 } from '@blueprintjs/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alignment,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  Icon,
+  InputGroup,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  Navbar,
+  PopoverNext,
+  Tab,
+  Tabs,
+} from '@blueprintjs/core';
 import { initializeEditor, setEditorContent } from './editor/editor.ts';
-import SandboxExperiment from './sandbox/SandboxExperiment.tsx';
+import {
+  createFile,
+  deleteFile,
+  getFileContent,
+  initializeFileStorage,
+  listFiles,
+  renameFile,
+  setFileContent,
+  setFileContentChangeCallback,
+  setFileListChangeCallback,
+  setWatchedFile,
+  type FileId,
+  type FileInfo,
+} from './storage/fileStorage.ts';
+import SandboxOutput from './sandbox/SandboxOutput.tsx';
 import { compress, decompress } from './worker/helperWorkerClient.ts';
 
-const INITIAL_EDITOR_CONTENT = 'const greeting = "Hello, QRE";';
+const INITIAL_FILE_NAME = 'Intro.js';
+const INITIAL_FILE_CONTENT = `// Import Quick Regular Expressions\nimport qre from "qre";\n\nconst yourExpression = qre\`\`;\n`;
+const ACTIVE_FILE_ID_KEY = 'qre-web-demo-active-file';
+
+interface SharedFile {
+  name: string;
+  content: string;
+}
 
 export default function App() {
-  const [runCount, setRunCount] = useState(0);
-  const [editorContent, setEditorContentState] = useState(INITIAL_EDITOR_CONTENT);
-  const [compressedText, setCompressedText] = useState('');
-  const [compressionError, setCompressionError] = useState<string | null>(null);
-  const [compressionBusy, setCompressionBusy] = useState(false);
+  const [files, setFiles] = useState<readonly FileInfo[]>([]);
+  const [activeFileId, setActiveFileId] = useState<FileId | null>(null);
+  const [editorContent, setEditorContentState] = useState('');
+  const [storageReady, setStorageReady] = useState(false);
+  const [editorReady, setEditorReady] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [renamingFileId, setRenamingFileId] = useState<FileId | null>(null);
+  const [renamingValue, setRenamingValue] = useState('');
+  const [appError, setAppError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const editorHostRef = useRef<HTMLDivElement>(null);
+  const activeFileIdRef = useRef<FileId | null>(null);
+  const filesRef = useRef<readonly FileInfo[]>([]);
+  const storageReadyRef = useRef(false);
+  const selectionVersionRef = useRef(0);
+  const creatingInitialFileRef = useRef(false);
+  const pendingSavedFileIdRef = useRef<FileId | null>(null);
+
+  const reportError = useCallback((context: string, error: unknown) => {
+    setAppError(`${context}: ${errorToString(error)}`);
+    console.error(context, error);
+  }, []);
+
+  const activateFile = useCallback(async (id: FileId): Promise<void> => {
+    try {
+      window.localStorage.setItem(ACTIVE_FILE_ID_KEY, JSON.stringify(id));
+    } catch (error) {
+      reportError('Could not save the active file', error);
+    }
+    if (activeFileIdRef.current === id) return;
+
+    const selectionVersion = ++selectionVersionRef.current;
+    activeFileIdRef.current = id;
+    setActiveFileId(id);
+    setRenamingFileId(null);
+    try {
+      await setWatchedFile(id);
+      const content = await getFileContent(id);
+      if (selectionVersion !== selectionVersionRef.current || content === undefined) return;
+      setEditorContentState(content);
+      await setEditorContent(content, 'javascript');
+    } catch (error) {
+      reportError('Could not open the selected file', error);
+    }
+  }, [reportError]);
+
+  const handleEditorContentChange = useCallback((content: string) => {
+    setEditorContentState(content);
+    const id = activeFileIdRef.current;
+    if (id !== null && storageReadyRef.current) {
+      void setFileContent(id, content).catch((error: unknown) => {
+        reportError('Could not save the current file', error);
+      });
+    }
+  }, [reportError]);
 
   useEffect(() => {
+    setFileListChangeCallback((nextFiles) => {
+      filesRef.current = nextFiles;
+      setFiles(nextFiles);
+      const pendingId = pendingSavedFileIdRef.current;
+      if (pendingId !== null && nextFiles.some((file) => file.id === pendingId)) {
+        pendingSavedFileIdRef.current = null;
+        void activateFile(pendingId);
+      }
+    });
+    setFileContentChangeCallback((changedFile) => {
+      if (changedFile.id !== activeFileIdRef.current || changedFile.content === null) return;
+      setEditorContentState(changedFile.content);
+      void setEditorContent(changedFile.content, 'javascript').catch((error: unknown) => {
+        reportError('Could not update the editor from another tab', error);
+      });
+    });
+
     const editorHost = editorHostRef.current;
     if (!editorHost) {
       throw new Error('Could not find the editor host element.');
     }
 
-    void initializeEditor(editorHost, setEditorContentState)
-      .then(() => setEditorContent(INITIAL_EDITOR_CONTENT, 'javascript'));
-  }, []);
+    let active = true;
+    void initializeEditor(editorHost, handleEditorContentChange)
+      .then(async () => {
+        if (!active) return;
+        setEditorReady(true);
+        await initializeFileStorage();
+        if (!active) return;
 
-  async function compressEditorContent(): Promise<void> {
-    setCompressionBusy(true);
-    setCompressionError(null);
+        let currentFiles = await listFiles();
+        const sharedFile = await readSharedFile().catch((error: unknown) => {
+          reportError('Could not load the shared file', error);
+          return undefined;
+        });
+        let preferredFileId: FileId | undefined;
+
+        if (sharedFile) {
+          const existingFile = await findFileWithContent(currentFiles, sharedFile.content);
+          if (existingFile) {
+            preferredFileId = existingFile.id;
+          } else {
+            preferredFileId = await createFile(
+              sharedFile.name,
+              nextFileOrder(currentFiles),
+              sharedFile.content,
+            );
+            currentFiles = await listFiles();
+          }
+        }
+
+        if (currentFiles.length === 0) {
+          preferredFileId = await createFile(INITIAL_FILE_NAME, 0, INITIAL_FILE_CONTENT);
+          currentFiles = await listFiles();
+        }
+
+        if (!active) return;
+        filesRef.current = currentFiles;
+        setFiles(currentFiles);
+        storageReadyRef.current = true;
+        setStorageReady(true);
+        let savedFileId: FileId | undefined;
+        if (preferredFileId === undefined) {
+          try {
+            savedFileId = readSavedActiveFileId();
+          } catch (error) {
+            reportError('Could not restore the active file', error);
+          }
+        }
+        const selectedId = preferredFileId
+          ?? currentFiles.find((file) => file.id === savedFileId)?.id
+          ?? currentFiles[0]?.id;
+        if (selectedId !== undefined) void activateFile(selectedId);
+      })
+      .catch((error: unknown) => {
+        if (active) reportError('Could not initialize the playground', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activateFile, handleEditorContentChange, reportError]);
+
+  useEffect(() => {
+    const handleActiveFileStorage = (event: StorageEvent) => {
+      if (event.key !== ACTIVE_FILE_ID_KEY || event.newValue === null) return;
+      let id: FileId;
+      try {
+        id = parseSavedActiveFileId(event.newValue);
+      } catch (error) {
+        reportError("Could not read another window's active file", error);
+        return;
+      }
+
+      if (filesRef.current.some((file) => file.id === id)) {
+        pendingSavedFileIdRef.current = null;
+        void activateFile(id);
+      } else {
+        pendingSavedFileIdRef.current = id;
+      }
+    };
+
+    window.addEventListener('storage', handleActiveFileStorage);
+    return () => window.removeEventListener('storage', handleActiveFileStorage);
+  }, [activateFile, reportError]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    if (activeFileId !== null && files.some((file) => file.id === activeFileId)) return;
+
+    const nextFile = files[0];
+    if (nextFile) {
+      void activateFile(nextFile.id);
+      return;
+    }
+    if (creatingInitialFileRef.current) return;
+
+    creatingInitialFileRef.current = true;
+    void createFile(INITIAL_FILE_NAME, 0, INITIAL_FILE_CONTENT)
+      .then(async (id) => {
+        const currentFiles = await listFiles();
+        filesRef.current = currentFiles;
+        setFiles(currentFiles);
+        await activateFile(id);
+      })
+      .catch((error: unknown) => reportError('Could not create a replacement file', error))
+      .finally(() => {
+        creatingInitialFileRef.current = false;
+      });
+  }, [activeFileId, activateFile, files, reportError, storageReady]);
+
+  async function createJavaScriptFile(): Promise<void> {
+    const names = new Set(filesRef.current.map((file) => file.name));
+    let name = 'Untitled.js';
+    let suffix = 2;
+    while (names.has(name)) {
+      name = `Untitled (${suffix}).js`;
+      suffix += 1;
+    }
+
     try {
-      setCompressedText(await compress(editorContent));
+      const id = await createFile(name, nextFileOrder(filesRef.current), INITIAL_FILE_CONTENT);
+      const currentFiles = await listFiles();
+      filesRef.current = currentFiles;
+      setFiles(currentFiles);
+      await activateFile(id);
+      setAppError(null);
     } catch (error) {
-      setCompressionError(errorToString(error));
-    } finally {
-      setCompressionBusy(false);
+      reportError('Could not create a JavaScript file', error);
     }
   }
 
-  async function decompressEditorContent(): Promise<void> {
-    setCompressionBusy(true);
-    setCompressionError(null);
+  async function closeFile(id: FileId): Promise<void> {
+    const currentFiles = filesRef.current;
+    if (currentFiles.length <= 1) return;
+
+    const index = currentFiles.findIndex((file) => file.id === id);
+    if (id === activeFileIdRef.current) {
+      const nextFile = currentFiles[index + 1] ?? currentFiles[index - 1];
+      if (nextFile) void activateFile(nextFile.id);
+    }
     try {
-      const content = await decompress(compressedText);
-      await setEditorContent(content, 'javascript');
-      setEditorContentState(content);
+      await deleteFile(id);
     } catch (error) {
-      setCompressionError(errorToString(error));
-    } finally {
-      setCompressionBusy(false);
+      reportError('Could not close the file', error);
+    }
+  }
+
+  async function finishRename(file: FileInfo): Promise<void> {
+    const name = renamingValue.trim() || 'Untitled.js';
+    setRenamingFileId(null);
+    if (name === file.name) return;
+    try {
+      await renameFile(file.id, name, file.order);
+      setAppError(null);
+    } catch (error) {
+      reportError('Could not rename the file', error);
+    }
+  }
+
+  async function shareCurrentFile(): Promise<void> {
+    const file = filesRef.current.find((candidate) => candidate.id === activeFileIdRef.current);
+    if (!file) return;
+    try {
+      const payload = await compress(JSON.stringify({ name: file.name, content: editorContent }));
+      const url = new URL(window.location.href);
+      url.hash = `share=${encodeURIComponent(payload)}`;
+      await navigator.clipboard.writeText(url.toString());
+      setNotice('Share link copied to the clipboard.');
+      setAppError(null);
+    } catch (error) {
+      reportError('Could not create or copy a share link', error);
     }
   }
 
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#main" aria-label="QRE Playground home">
-          <span className="brand-mark">Q</span>
-          <span>QRE Playground</span>
-        </a>
-        <span className="topbar-note">QUICK REGULAR EXPRESSIONS</span>
-      </header>
+    <main className="playground bp6-dark">
+      <div className="toolbar">
+        <Navbar>
+          <Navbar.Group align={Alignment.LEFT}>
+            <Navbar.Heading className="toolbar-brand">
+              <a href="https://kildom.github.io/qre/" target="_blank" rel="noreferrer" aria-label="Quick Regular Expressions website">
+                <img src="/icon.svg" alt="" />
+                <span>Quick Regular Expressions</span>
+              </a>
+            </Navbar.Heading>
+            <Navbar.Divider />
+            <PopoverNext
+              placement="bottom"
+              content={(
+                <Menu large>
+                  <MenuItem text="number.js" icon="document" label="Match JS floating point number" disabled />
+                  <MenuItem text="json-array.js" icon="document" label="Match JSON array of numbers" disabled />
+                  <MenuItem text="ipv4-address.js" icon="document" label="Match IPv4 address" disabled />
+                  <MenuItem text="time.js" icon="document" label="Match time in both 12 and 24-hour format" disabled />
+                  <MenuDivider />
+                  <MenuItem text="Open tutorial" icon="share" label="Go to tutorial page first" disabled />
+                  <MenuItem text="tutorial-1.js" icon="document" label="Simple expression" disabled />
+                  <MenuItem text="tutorial-1a.js" icon="document" label="Simple expression with character class" disabled />
+                </Menu>
+              )}
+            >
+              <Button minimal text="Sample" icon="learning" rightIcon="caret-down" />
+            </PopoverNext>
+            <Button minimal icon="share" text="Share" onClick={() => void shareCurrentFile()} disabled={!activeFileId} />
+          </Navbar.Group>
+          <Navbar.Group align={Alignment.RIGHT}>
+            <Button minimal icon="help" text="About" onClick={() => setIsAboutOpen(true)} />
+          </Navbar.Group>
+        </Navbar>
+      </div>
 
-      <section className="welcome" id="main">
-        <p className="eyebrow">A NEW PLAYGROUND IS TAKING SHAPE</p>
-        <H1>Regular expressions, made readable.</H1>
-        <p className="intro">
-          Explore Quick Regular Expressions, a more expressive syntax for JavaScript regular
-          expressions.
-        </p>
+      <div className="tabs-row">
+        <Tabs
+          selectedTabId={activeFileId ?? undefined}
+          large
+          onChange={(id) => {
+            if (typeof id === 'string' || typeof id === 'number') void activateFile(id);
+          }}
+        >
+          {files.map((file) => (
+            <Tab
+              key={String(file.id)}
+              id={file.id}
+              onDoubleClick={() => {
+                setRenamingFileId(file.id);
+                setRenamingValue(file.name);
+              }}
+            >
+              {renamingFileId === file.id ? (
+                <InputGroup
+                  aria-label={`Rename ${file.name}`}
+                  className="file-name-input"
+                  autoFocus
+                  value={renamingValue}
+                  onChange={(event) => setRenamingValue(event.currentTarget.value)}
+                  onBlur={() => void finishRename(file)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === 'Escape') {
+                      event.preventDefault();
+                      void finishRename(file);
+                    }
+                  }}
+                />
+              ) : (
+                <span className="file-tab-title">
+                  {file.name}
+                  {files.length > 1 && (
+                    <Icon
+                      icon="small-cross"
+                      className="close-icon"
+                      aria-label={`Close ${file.name}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void closeFile(file.id);
+                      }}
+                    />
+                  )}
+                </span>
+              )}
+            </Tab>
+          ))}
+        </Tabs>
+        <Button
+          className="add-file-button"
+          minimal
+          icon="add"
+          text="Add"
+          onClick={() => void createJavaScriptFile()}
+          disabled={!storageReady}
+        />
+      </div>
 
-        <Card className="example-card" elevation={0}>
-          <div className="card-heading">
-            <div>
-              <p className="eyebrow">FIRST LOOK</p>
-              <H5>Try the sample control</H5>
-            </div>
-            <span className="status-dot" aria-label="Ready" />
-          </div>
-          <p className="card-copy">
-            Use this button to verify the starter interaction; the editor and sandbox experiments
-            are below.
-          </p>
-          <Button
-            intent="primary"
-            icon="play"
-            onClick={() => setRunCount((count) => count + 1)}
-          >
-            Run example
-          </Button>
-          {runCount > 0 && (
-            <p className="run-result" role="status">
-              Example run {runCount}
-            </p>
-          )}
-        </Card>
+      {appError && <div className="app-error" role="alert">{appError}</div>}
+      {notice && <div className="app-notice" role="status">{notice}</div>}
 
-        <Card className="editor-card" elevation={0}>
-          <div className="editor-toolbar">
-            <div>
-              <p className="eyebrow">EDITOR PREVIEW</p>
-              <H5>Test the editor module</H5>
-            </div>
-          </div>
+      <div className="workspace">
+        <section className="editor-panel" aria-label="JavaScript editor">
           <div className="editor-host" ref={editorHostRef} />
-          <p className="editor-footer">
-            {editorContent.length} characters · JavaScript
-          </p>
-          <div className="compression-tools">
-            <div className="compression-toolbar">
-              <H5>Compressed text</H5>
-              <ButtonGroup aria-label="Compression actions">
-                <Button onClick={() => void compressEditorContent()} disabled={compressionBusy}>
-                  Compress
-                </Button>
-                <Button
-                  onClick={() => void decompressEditorContent()}
-                  disabled={compressionBusy || compressedText.length === 0}
-                >
-                  Decompress
-                </Button>
-              </ButtonGroup>
-            </div>
-            <textarea
-              aria-label="Compressed text"
-              className="compressed-textarea"
-              value={compressedText}
-              onChange={(event) => setCompressedText(event.currentTarget.value)}
-              spellCheck={false}
-            />
-            {compressionError && <p className="compression-error" role="alert">{compressionError}</p>}
-          </div>
-        </Card>
+        </section>
+        <section className="output-panel" aria-label="Sandbox output">
+          <SandboxOutput code={editorContent} enabled={storageReady && editorReady} />
+        </section>
+      </div>
 
-        <SandboxExperiment />
-      </section>
+      <Dialog
+        title="About Quick Regular Expressions"
+        icon="help"
+        isOpen={isAboutOpen}
+        onClose={() => setIsAboutOpen(false)}
+      >
+        <DialogBody>
+          <p>
+            The <b><i>Quick Regular Expressions</i></b> give a different approach to regular
+            expression syntax, with a focus on readability and clearly visible structure.
+          </p>
+          <p>See the following pages to learn more:</p>
+          <ul>
+            <li><a href="https://kildom.github.io/qre/" target="_blank" rel="noreferrer">Website</a></li>
+            <li><a href="https://kildom.github.io/qre/tutorial.html" target="_blank" rel="noreferrer">Tutorial</a></li>
+            <li><a href="https://kildom.github.io/qre/docs.html" target="_blank" rel="noreferrer">Documentation</a></li>
+            <li><a href="https://kildom.github.io/qre/cheat-sheet.html" target="_blank" rel="noreferrer">Cheat Sheet</a></li>
+            <li><a href="https://github.com/kildom/qre/" target="_blank" rel="noreferrer">GitHub repository</a></li>
+          </ul>
+        </DialogBody>
+        <DialogFooter actions={<Button intent="primary" text="Close" onClick={() => setIsAboutOpen(false)} />} />
+      </Dialog>
     </main>
   );
+}
+
+async function readSharedFile(): Promise<SharedFile | undefined> {
+  const prefix = '#share=';
+  if (!window.location.hash.startsWith(prefix)) return undefined;
+
+  const encoded = decodeURIComponent(window.location.hash.slice(prefix.length));
+  const value: unknown = JSON.parse(await decompress(encoded));
+  if (
+    typeof value !== 'object'
+    || value === null
+    || !('name' in value)
+    || typeof value.name !== 'string'
+    || !('content' in value)
+    || typeof value.content !== 'string'
+  ) {
+    throw new Error('The shared file data is invalid.');
+  }
+  return { name: value.name, content: value.content };
+}
+
+async function findFileWithContent(
+  currentFiles: readonly FileInfo[],
+  content: string,
+): Promise<FileInfo | undefined> {
+  for (const file of currentFiles) {
+    if (await getFileContent(file.id) === content) return file;
+  }
+  return undefined;
+}
+
+function nextFileOrder(currentFiles: readonly FileInfo[]): number {
+  return currentFiles.reduce((highest, file) => Math.max(highest, file.order), -1) + 1;
+}
+
+function readSavedActiveFileId(): FileId | undefined {
+  const savedValue = window.localStorage.getItem(ACTIVE_FILE_ID_KEY);
+  return savedValue === null ? undefined : parseSavedActiveFileId(savedValue);
+}
+
+function parseSavedActiveFileId(value: string): FileId {
+  const id: unknown = JSON.parse(value);
+  if (typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id))) return id;
+  throw new Error('The saved active file ID is invalid.');
 }
 
 function errorToString(error: unknown): string {

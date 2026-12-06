@@ -89,9 +89,17 @@ export async function getFileContent(id: FileId): Promise<string | undefined> {
   return isFileRecord(record) ? record.content : undefined;
 }
 
+function generateId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID !== 'undefined') {
+    return crypto.randomUUID();
+  } else {
+    return (Date.now() - 1797004838322).toString(16) + Math.floor(Math.random() * 0xFFFFFFFF).toString(16);
+  }
+}
+
 export async function createFile(name: string, order: number, content = ''): Promise<FileId> {
   assertValidOrder(order);
-  const id = crypto.randomUUID();
+  const id = generateId();
   await writeFileStore(async (store) => {
     await requestResult(store.add({ id, name, order, content } satisfies FileRecord));
     return { value: id, changed: true, error: null };

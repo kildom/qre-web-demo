@@ -39,6 +39,7 @@ export async function initializeEditor(
   editor = monaco.editor.create(container, {
     value: '',
     language: 'javascript',
+    theme: 'vs-dark',
     ariaLabel: 'Code editor',
     automaticLayout: true,
   });
@@ -59,7 +60,7 @@ export async function setEditorContent(code: string, language: EditorLanguage): 
   }
 
   const model = editor.getModel();
-  if (model && editorLanguage !== activeLanguage) {
+  if (model && (editorLanguage !== activeLanguage || language !== activeLanguage)) {
     monaco.editor.setModelLanguage(model, activeLanguage);
     editorLanguage = activeLanguage;
   }
