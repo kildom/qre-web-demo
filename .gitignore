@@ -2,3 +2,5 @@ node_modules/
 dist/
 coverage/
 .vite/
+/temp/
+public/qre-import-map.json
