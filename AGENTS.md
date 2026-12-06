@@ -40,6 +40,14 @@ Vite is configured to emit `frame.js` and `worker.js` as separate build outputs 
 
 - String compression helpers are in `src/compression/stringCompression.ts`.
 - They use fflate's DEFLATE format and the QRE dictionary copied from the old worker for compatibility.
+- `src/compression/str77.ts` provides synchronous string-level compression and decompression with a supplied dictionary. Variable-length literals end with form feed (`\f`); backreferences reference prior dictionary/output data without overlap.
+
+## QRE release import map
+
+- `scripts/qre-update.ts` builds supported QRE release tags and generates the ignored `public/qre-import-map.json`; run it explicitly with `npm run qre-update -- [remote]`.
+- The updater uses a temporary work directory under the ignored project `temp/` directory. It is intentionally not part of the build because processing release tags can take a while.
+- Vite copies the generated public JSON into `dist` during a normal build.
+- Import-map `code` and `declaration` arrays are ordered from lower to higher versions and compressed separately with `str77`; each item uses the previous uncompressed item as its dictionary, with an empty initial dictionary.
 
 ## RPC
 
@@ -55,3 +63,7 @@ Vite is configured to emit `frame.js` and `worker.js` as separate build outputs 
 - `npm run typecheck` checks TypeScript types.
 - `npm run build` type-checks and creates the production build.
 - `npm test` runs the unit tests.
+
+## Maintaining this guide
+
+- When adding a feature or module, or making another significant architectural, behavioral, or workflow change, update `AGENTS.md` to document the relevant design and usage.
