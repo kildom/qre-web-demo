@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const sandboxOutput = vi.hoisted(() => ({
+  showHTML: vi.fn(async (_htmlFragment: string) => {}),
+}));
+
+vi.mock('./sandboxOutput.ts', () => sandboxOutput);
+
 describe('sandbox worker client bootstrap', () => {
   let createdWorker: MockWorker | undefined;
   let revokeObjectURL: ReturnType<typeof vi.fn>;
@@ -43,7 +49,7 @@ describe('sandbox worker client bootstrap', () => {
   it('uses the embedded source in a classic worker and retains its URL until the RPC handshake', async () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
-    const result = run('export const value = 1;', async () => {});
+    const result = run('export const value = 1;');
     const worker = getCreatedWorker();
 
     expect(worker.options.type).toBe('classic');
@@ -60,7 +66,7 @@ describe('sandbox worker client bootstrap', () => {
   it('rejects pending calls and releases the bootstrap URL when module loading fails', async () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
-    const result = run('export const value = 1;', async () => {});
+    const result = run('export const value = 1;');
     const worker = getCreatedWorker();
 
     worker.dispatchEvent(new MessageEvent('message', {
@@ -71,11 +77,11 @@ describe('sandbox worker client bootstrap', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith(worker.url);
   });
 
-  it('forwards worker console HTML to the frame handler', async () => {
+  it('calls sandboxOutput.showHTML for worker console HTML', async () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
-    const showHTML = vi.fn(async () => {});
-    const result = run('console.log("hello");', showHTML);
+    sandboxOutput.showHTML.mockClear();
+    const result = run('console.log("hello");');
     const worker = getCreatedWorker();
 
     worker.dispatchEvent(new MessageEvent('message', {
@@ -92,7 +98,7 @@ describe('sandbox worker client bootstrap', () => {
     }));
 
     await expect(result).resolves.toBeUndefined();
-    expect(showHTML).toHaveBeenCalledWith('<div>hello</div>');
+    expect(sandboxOutput.showHTML).toHaveBeenCalledWith('<div>hello</div>');
   });
 
   async function setup(): Promise<void> {

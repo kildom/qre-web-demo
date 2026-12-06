@@ -1,13 +1,12 @@
 import { MessageRpc } from '../rpc/messageRpc.ts';
+import { showHTML } from './sandboxOutput.ts';
 import { sandboxWorkerClientRpcSchemas, sandboxWorkerRpcSchemas } from './sandboxWorkerRpcSchema.ts';
 
 declare const __QRE_WORKER_SOURCE__: string;
 
 let workerRpc: MessageRpc | undefined;
-let showHTMLHandler: ((htmlFragment: string) => Promise<void>) | undefined;
 
-export async function run(code: string, onShowHTML: (htmlFragment: string) => Promise<void>): Promise<void> {
-  showHTMLHandler = onShowHTML;
+export async function run(code: string): Promise<void> {
   const args = sandboxWorkerRpcSchemas.run.args.parse([code]);
   const result = await getRpc().call('run', ...args);
   sandboxWorkerRpcSchemas.run.result.parse(result);
@@ -53,10 +52,7 @@ function getRpc(): MessageRpc {
   const rpc = new MessageRpc((message) => worker.postMessage(message));
   rpc.registerFunction('showHTML', async (...args: unknown[]) => {
     const [htmlFragment] = sandboxWorkerClientRpcSchemas.showHTML.args.parse(args);
-    if (!showHTMLHandler) {
-      throw new Error('The sandbox frame has not provided a console output handler.');
-    }
-    const result = await showHTMLHandler(htmlFragment);
+    const result = await showHTML(htmlFragment);
     sandboxWorkerClientRpcSchemas.showHTML.result.parse(result);
   });
   let bootstrapUrlRevoked = false;
