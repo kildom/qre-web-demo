@@ -78,6 +78,8 @@ const editor = vi.hoisted(() => ({
   onContentChange: undefined as ((content: string) => void) | undefined,
 }));
 const ACTIVE_FILE_ID_KEY = 'qre-web-demo-active-file';
+const SAMPLE_SCRIPT = `\nconst sample = true;\n`;
+const SAMPLE_HTML = `<script type="module" data-file="sample.js" title="Sample script">${SAMPLE_SCRIPT}</script>`;
 
 vi.mock('./storage/fileStorage.ts', () => ({
   ...storage,
@@ -105,7 +107,13 @@ vi.mock('./editor/editor.ts', () => ({
 }));
 
 beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({
+    ok: true,
+    status: 200,
+    text: async () => SAMPLE_HTML,
+  })));
   window.localStorage.clear();
+  window.sessionStorage.clear();
   storage.state.files = [];
   storage.state.contents.clear();
   storage.state.watchedId = null;
@@ -115,7 +123,10 @@ beforeEach(() => {
   editor.onContentChange = undefined;
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('QRE playground', () => {
   it('creates a JavaScript starter file and renders the updated toolbar', async () => {
@@ -137,6 +148,40 @@ describe('QRE playground', () => {
       1,
       expect.stringContaining('import qre from "qre"'),
     );
+  });
+
+  it('loads samples and opens an existing file with the same name and content', async () => {
+    storage.state.files = [
+      { id: 'different-content', name: 'different.js', order: 0 },
+      { id: 'existing', name: 'sample.js', order: 1 },
+    ];
+    storage.state.contents.set('existing', SAMPLE_SCRIPT.trim());
+    storage.state.contents.set('different-content', 'const different = true;');
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Sample/ }));
+    const sampleItem = await screen.findByRole('menuitem', { name: /sample\.js/ });
+    await waitFor(() => expect(sampleItem.getAttribute('aria-disabled')).not.toBe('true'));
+    fireEvent.click(sampleItem);
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /sample\.js/ }).getAttribute('aria-selected')).toBe('true');
+    });
+    expect(storage.createFile).not.toHaveBeenCalled();
+    expect(storage.getFileContent).toHaveBeenCalledWith('existing');
+  });
+
+  it('creates a sample file with trimmed script content when no matching file exists', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Sample/ }));
+    const sampleItem = await screen.findByRole('menuitem', { name: /sample\.js/ });
+    await waitFor(() => expect(sampleItem.getAttribute('aria-disabled')).not.toBe('true'));
+    fireEvent.click(sampleItem);
+
+    await waitFor(() => {
+      expect(storage.createFile).toHaveBeenCalledWith('sample.js', 1, SAMPLE_SCRIPT.trim());
+    });
+    expect(await screen.findByRole('tab', { name: /sample\.js/ })).toBeTruthy();
   });
 
   it('persists editor changes and applies content updates from another tab', async () => {
@@ -189,34 +234,40 @@ describe('QRE playground', () => {
     });
   });
 
-  it('restores the saved active file and follows a newer selection from another window', async () => {
+  it('restores the saved active file without synchronizing selection between windows', async () => {
     storage.state.files = [
       { id: 'file-1', name: 'First.js', order: 0 },
       { id: 'file-2', name: 'Second.js', order: 1 },
     ];
     storage.state.contents.set('file-1', 'const first = true;');
     storage.state.contents.set('file-2', 'const second = true;');
-    window.localStorage.setItem(ACTIVE_FILE_ID_KEY, JSON.stringify('file-2'));
+    window.localStorage.setItem(ACTIVE_FILE_ID_KEY, JSON.stringify('file-1'));
+    window.sessionStorage.setItem(ACTIVE_FILE_ID_KEY, JSON.stringify('file-2'));
 
-    render(<App />);
+    const app = render(<App />);
     const editorElement = await screen.findByLabelText('Code editor') as HTMLTextAreaElement;
     await waitFor(() => expect(editorElement.value).toBe('const second = true;'));
     expect(screen.getByRole('tab', { name: /Second\.js/ }).getAttribute('aria-selected')).toBe('true');
 
-    const previousValue = window.localStorage.getItem(ACTIVE_FILE_ID_KEY);
-    const nextValue = JSON.stringify('file-1');
-    window.localStorage.setItem(ACTIVE_FILE_ID_KEY, nextValue);
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', {
         key: ACTIVE_FILE_ID_KEY,
-        oldValue: previousValue,
-        newValue: nextValue,
+        oldValue: JSON.stringify('file-2'),
+        newValue: JSON.stringify('file-1'),
       }));
     });
+    expect(editorElement.value).toBe('const second = true;');
 
+    fireEvent.click(screen.getByRole('tab', { name: /First\.js/ }));
     await waitFor(() => expect(editorElement.value).toBe('const first = true;'));
     expect(screen.getByRole('tab', { name: /First\.js/ }).getAttribute('aria-selected')).toBe('true');
-    expect(window.localStorage.getItem(ACTIVE_FILE_ID_KEY)).toBe(nextValue);
+    expect(window.sessionStorage.getItem(ACTIVE_FILE_ID_KEY)).toBe(JSON.stringify('file-1'));
+
+    app.unmount();
+    render(<App />);
+    const restoredEditor = await screen.findByLabelText('Code editor') as HTMLTextAreaElement;
+    await waitFor(() => expect(restoredEditor.value).toBe('const first = true;'));
+    expect(screen.getByRole('tab', { name: /First\.js/ }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('omits license information from the About dialog', async () => {

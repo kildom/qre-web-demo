@@ -79,9 +79,9 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 
 ## Playground UI
 
-- `src/App.tsx` provides the Blueprint toolbar, JavaScript file tabs, About dialog, and editor/output split view. New creates a JavaScript file; Sample items are placeholders.
+- `src/App.tsx` provides the Blueprint toolbar, JavaScript file tabs, About dialog, and editor/output split view. New creates a JavaScript file; the Sample menu loads scripts from `public/samples.html`, using each script's `data-file` and `title` attributes.
 - Files are initialized from IndexedDB, created and saved through `fileStorage.ts`, and synchronized by its BroadcastChannel callbacks. Tab names can be edited by double-clicking, and tabs can be reordered by dragging.
-- The active file ID is stored in shared `localStorage`, restored on page entry when the file still exists, and synchronized across windows using the `storage` event. The most recently saved selection wins.
+- The active file ID is stored in per-window `sessionStorage` and restored on reload when the file still exists. Active-tab selection is not synchronized between browser windows.
 - Share links use the helper-worker compression client to encode the active filename and source into the URL hash; opening such a link loads the file into storage.
 - `src/styles.css` styles the dark Blueprint shell and side-by-side workspace. The Monaco editor and sandbox output use dark themes.
 
