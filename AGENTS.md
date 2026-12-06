@@ -20,7 +20,7 @@ The original project is at `/home/dok/my/qre-web-demo-old/`. Consult it for prod
 - `src/frame.ts` is the entry point for TypeScript that will run inside the sandbox iframe.
 - `src/worker.ts` is the entry point for the worker used by that iframe to run client code.
 
-Vite is configured to emit `frame.js` and `worker.js` as separate build outputs from the TypeScript entry points. `src/frame.ts` remains a placeholder until the sandbox is implemented; `src/worker.ts` hosts the compression RPC functions.
+Vite emits `frame.js` as a standalone bundle and `worker.js` as a separate build output. The frame's `run` RPC currently logs its arguments; `src/worker.ts` hosts the compression RPC functions.
 
 ## File storage
 
@@ -52,9 +52,20 @@ Vite is configured to emit `frame.js` and `worker.js` as separate build outputs 
 ## RPC
 
 - The message-based async RPC transport is `src/rpc/messageRpc.ts`; use it for worker and sandbox messaging. Its envelope is validated with Zod schemas in `src/rpc/messageRpcSchema.ts`.
+- `MessageRpc.dispose()` rejects pending calls and prevents further use when an endpoint is torn down.
 - Worker RPC arguments and results are declared in `src/worker/workerRpcSchema.ts`; TypeScript types are inferred from those Zod schemas.
+- The sandbox `run` RPC arguments and result are declared in `src/sandbox/sandboxRpcSchema.ts`.
 - The page-side worker client is `src/worker/workerClient.ts`; endpoints call `MessageRpc.init` with expected registrations, and the class signals readiness when they are registered.
 - The editor preview provides worker-backed Compress/Decompress buttons and a compressed-text box.
+
+## Sandbox experiment
+
+- `src/sandbox/sandbox.ts` loads `public/frame.html`, the frame script, and page stylesheet resources, then inlines them into a blob URL for an `allow-scripts` iframe.
+- The module is a singleton: it creates and retains one frame blob URL, exposes `initializeSandbox()`, `reloadSandbox()`, and the `run(code, type)` RPC function.
+- Reload navigates the current iframe to an empty blob, removes it, and creates a fresh iframe using the original blob URL and a new `MessageRpc` instance.
+- The frame's `run` RPC currently logs its arguments; user-code execution is not implemented yet.
+- Vite serves and builds `frame.js` as a standalone bundle so its code can be inlined into the sandbox blob.
+- `src/sandbox/SandboxExperiment.tsx` provides the Reload-button UI experiment.
 
 ## Tests and commands
 

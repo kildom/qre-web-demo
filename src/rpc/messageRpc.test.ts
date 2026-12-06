@@ -54,6 +54,16 @@ describe('MessageRpc', () => {
 
     expect(sentMessages).toEqual([{ protocol: 'qre-rpc', type: 'init' }]);
   });
+
+  it('rejects pending calls when disposed and rejects future calls', async () => {
+    const rpc = new MessageRpc(() => {});
+    const pendingCall = rpc.call('unanswered');
+
+    rpc.dispose();
+
+    await expect(pendingCall).rejects.toThrow('RPC has been disposed.');
+    await expect(rpc.call('after-dispose')).rejects.toThrow('RPC has been disposed.');
+  });
 });
 
 function createRpcPair(): { left: MessageRpc; right: MessageRpc } {
