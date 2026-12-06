@@ -1,7 +1,6 @@
 import { rpcMessageSchema, type RpcCallMessage, type RpcMessage, type RpcResponseMessage } from './messageRpcSchema.ts';
 
 export type RpcSendCallback = (message: RpcMessage) => void;
-export type RpcRemoteCallCallback = (functionName: string, ...args: unknown[]) => Promise<unknown>;
 
 interface PendingCall {
   resolve: (value: unknown) => void;
@@ -12,7 +11,6 @@ type RegisteredFunction = (...args: unknown[]) => Promise<unknown>;
 
 export class MessageRpc {
   private readonly sendMessage: RpcSendCallback;
-  private readonly executeRemoteCall: RpcRemoteCallCallback;
   private nextCallId = 0;
   private readonly pendingCalls = new Map<number, PendingCall>();
   private readonly queuedCalls: RpcCallMessage[] = [];
@@ -21,12 +19,8 @@ export class MessageRpc {
   private remoteReady = false;
   private expectedFunctions: ReadonlySet<string> | undefined;
 
-  constructor(
-    sendMessage: RpcSendCallback,
-    executeRemoteCall: RpcRemoteCallCallback,
-  ) {
+  constructor(sendMessage: RpcSendCallback) {
     this.sendMessage = sendMessage;
-    this.executeRemoteCall = executeRemoteCall;
   }
 
   message(message: unknown): void {
@@ -157,9 +151,10 @@ export class MessageRpc {
     let response: RpcResponseMessage;
     try {
       const registeredFunction = this.functions.get(message.functionName);
-      const result = registeredFunction
-        ? await registeredFunction(...message.args)
-        : await this.executeRemoteCall(message.functionName, ...message.args);
+      if (!registeredFunction) {
+        throw new Error(`Unknown RPC function: ${message.functionName}`);
+      }
+      const result = await registeredFunction(...message.args);
       response = {
         protocol: 'qre-rpc',
         type: 'response',

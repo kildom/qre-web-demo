@@ -24,31 +24,17 @@ describe('MessageRpc', () => {
     await expect(result).rejects.toThrow('Error: remote failure');
   });
 
-  it('uses the constructor dispatcher for unregistered functions', async () => {
-    const leftToRight: RpcMessage[] = [];
-    const rightToLeft: RpcMessage[] = [];
-    let left!: MessageRpc;
-    let right!: MessageRpc;
-    left = new MessageRpc((message) => {
-      leftToRight.push(message);
-      right.message(message);
-    }, async () => undefined);
-    right = new MessageRpc((message) => {
-      rightToLeft.push(message);
-      left.message(message);
-    }, async (functionName, ...args) => `${functionName}:${String(args[0])}`);
-
-    const response = left.call('describe', 'hello');
+  it('rejects calls to unregistered functions', async () => {
+    const { left } = createRpcPair();
+    const response = left.call('missing');
     left.init([]);
 
-    await expect(response).resolves.toBe('describe:hello');
-    expect(leftToRight.some((message) => message.type === 'init')).toBe(true);
-    expect(rightToLeft.some((message) => message.type === 'ready')).toBe(true);
+    await expect(response).rejects.toThrow('Unknown RPC function: missing');
   });
 
   it('sends init after all expected functions are registered', () => {
     const sentMessages: RpcMessage[] = [];
-    const rpc = new MessageRpc((message) => sentMessages.push(message), async () => undefined);
+    const rpc = new MessageRpc((message) => sentMessages.push(message));
 
     rpc.init(['compress', 'decompress']);
     expect(sentMessages).toHaveLength(0);
@@ -62,7 +48,7 @@ describe('MessageRpc', () => {
 
   it('sends init immediately when no functions are expected', () => {
     const sentMessages: RpcMessage[] = [];
-    const rpc = new MessageRpc((message) => sentMessages.push(message), async () => undefined);
+    const rpc = new MessageRpc((message) => sentMessages.push(message));
 
     rpc.init([]);
 
@@ -75,15 +61,9 @@ function createRpcPair(): { left: MessageRpc; right: MessageRpc } {
   let right!: MessageRpc;
   left = new MessageRpc(
     (message) => right.message(message),
-    async (functionName) => {
-      throw new Error(`Unknown left RPC function: ${functionName}`);
-    },
   );
   right = new MessageRpc(
     (message) => left.message(message),
-    async (functionName) => {
-      throw new Error(`Unknown right RPC function: ${functionName}`);
-    },
   );
   return { left, right };
 }
