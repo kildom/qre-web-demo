@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-describe('worker client bootstrap', () => {
+describe('sandbox worker client bootstrap', () => {
   let createdWorker: MockWorker | undefined;
   let revokeObjectURL: ReturnType<typeof vi.fn>;
   let createObjectURLDescriptor: PropertyDescriptor | undefined;
@@ -40,9 +40,9 @@ describe('worker client bootstrap', () => {
     restoreProperty(URL, 'revokeObjectURL', revokeObjectURLDescriptor);
   });
 
-  it('uses a classic worker and retains its bootstrap URL until the RPC handshake', async () => {
+  it('uses the embedded source in a classic worker and retains its URL until the RPC handshake', async () => {
     await setup();
-    const { run } = await import('./workerClient.ts');
+    const { run } = await import('./sandboxWorkerClient.ts');
     const result = run('export const value = 1;', async () => {});
     const worker = getCreatedWorker();
 
@@ -59,7 +59,7 @@ describe('worker client bootstrap', () => {
 
   it('rejects pending calls and releases the bootstrap URL when module loading fails', async () => {
     await setup();
-    const { run } = await import('./workerClient.ts');
+    const { run } = await import('./sandboxWorkerClient.ts');
     const result = run('export const value = 1;', async () => {});
     const worker = getCreatedWorker();
 
@@ -73,7 +73,7 @@ describe('worker client bootstrap', () => {
 
   it('forwards worker console HTML to the frame handler', async () => {
     await setup();
-    const { run } = await import('./workerClient.ts');
+    const { run } = await import('./sandboxWorkerClient.ts');
     const showHTML = vi.fn(async () => {});
     const result = run('console.log("hello");', showHTML);
     const worker = getCreatedWorker();

@@ -7,7 +7,7 @@ const workerRpc = vi.hoisted(() => ({
   decompress: vi.fn(async (value: string) => `decompressed:${value}`),
 }));
 
-vi.mock('./worker/workerClient.ts', () => workerRpc);
+vi.mock('./worker/helperWorkerClient.ts', () => workerRpc);
 vi.mock('./sandbox/SandboxExperiment.tsx', () => ({ default: () => null }));
 
 afterEach(() => cleanup());

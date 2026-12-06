@@ -1,9 +1,10 @@
 import '@blueprintjs/core/lib/css/blueprint.css';
-import './styles.css';
-import { MessageRpc } from './rpc/messageRpc.ts';
-import { renderErrorHTML } from './runner/consoleWrapper.ts';
-import { sandboxRpcSchemas } from './sandbox/sandboxRpcSchema.ts';
-import { run } from './worker/workerClient.ts';
+import '../styles.css';
+import { MessageRpc } from '../rpc/messageRpc.ts';
+import { renderErrorHTML } from '../runner/consoleWrapper.ts';
+import { showHTML } from './sandboxOutput.ts';
+import { sandboxRpcSchemas } from './sandboxRpcSchema.ts';
+import { run } from './sandboxWorkerClient.ts';
 
 const parentWindow = window.parent;
 const rpc = new MessageRpc((message) => parentWindow.postMessage(message, '*'));
@@ -28,11 +29,3 @@ rpc.registerFunction('run', async (...args: unknown[]) => {
 });
 
 rpc.init(['run']);
-
-async function showHTML(htmlFragment: string): Promise<void> {
-  const output = document.createElement('div');
-  output.className = 'qre-console-output';
-  output.innerHTML = htmlFragment;
-  document.body.append(output);
-  window.scrollTo(0, document.body.scrollHeight);
-}
