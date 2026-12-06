@@ -31,11 +31,13 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - The module exposes one replaceable callback for file-list changes, one for the currently watched file's content, and only one watched file at a time.
 - Files have stable IDs; names are unrestricted and may be duplicated. Each file has a numeric `order`; listings are sorted by it. Creation and rename set the order, and order changes trigger the file-list callback.
 - It opens the database once and keeps it open for the page lifetime.
+- The playground in `src/App.tsx` uses this module for its JavaScript file tabs. It watches only the active file and applies same-file content changes from other browser tabs to Monaco.
 
 ## Editor
 
 - `src/editor/editor.ts` owns a singleton standalone Monaco editor for the page.
 - Its asynchronous API initializes with an element and content-change callback, and sets content with a language parameter. JavaScript is currently the only supported language; other values log an error and fall back to JavaScript.
+- The playground keeps Monaco in the `vs-dark` theme and persists edits through `fileStorage.ts`.
 - Vite bundles Monaco's editor worker and TypeScript language worker; the latter provides the JavaScript language service.
 
 ## Compression
@@ -62,7 +64,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - The page-side helper-worker client is `src/worker/helperWorkerClient.ts`; the iframe's sandbox-worker client is `src/sandbox/sandboxWorkerClient.ts`.
 - `src/sandbox/sandboxWorkerRpc.ts` owns the sandbox worker RPC transport; `sandboxWorkerServer.ts` exposes `showHTML`, which the runner calls directly.
 - Worker endpoints call `MessageRpc.init` with expected registrations, and the class signals readiness when they are registered.
-- The editor preview provides worker-backed Compress/Decompress buttons and a compressed-text box.
+- The helper worker provides compression and decompression used by share links.
 
 ## Sandbox experiment
 
@@ -71,9 +73,17 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - The sandbox worker client creates and retains one bootstrap blob URL for the lifetime of the frame.
 - Reload navigates the current iframe to an empty blob, removes it, and creates a fresh iframe using the original blob URL and a new `MessageRpc` instance.
 - The sandbox worker executes user code and forwards console output and runtime errors to the frame for display.
-- `src/sandbox/sandboxOutput.ts` appends console and error HTML to the frame and scrolls to the newest output.
+- `src/sandbox/sandboxOutput.ts` appends console and error HTML to the frame, clears previous run output, and scrolls to the newest output. `src/sandbox/sandbox.css` gives the output a dark theme.
 - Vite serves and builds the complete frame document for both development and production.
-- `src/sandbox/SandboxExperiment.tsx` provides the Reload-button UI experiment.
+- `src/sandbox/SandboxOutput.tsx` initializes the iframe and runs the active file after edits. `src/sandbox/SandboxExperiment.tsx` remains a separate Reload-button experiment.
+
+## Playground UI
+
+- `src/App.tsx` provides the Blueprint toolbar, JavaScript file tabs, About dialog, and editor/output split view. New creates a JavaScript file; Sample items are placeholders.
+- Files are initialized from IndexedDB, created and saved through `fileStorage.ts`, and synchronized by its BroadcastChannel callbacks. Tab names can be edited by double-clicking; tabs are not reorderable.
+- The active file ID is stored in shared `localStorage`, restored on page entry when the file still exists, and synchronized across windows using the `storage` event. The most recently saved selection wins.
+- Share links use the helper-worker compression client to encode the active filename and source into the URL hash; opening such a link loads the file into storage.
+- `src/styles.css` styles the dark Blueprint shell and side-by-side workspace. The Monaco editor and sandbox output use dark themes.
 
 ## Tests and commands
 

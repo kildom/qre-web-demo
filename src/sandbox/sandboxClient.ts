@@ -95,7 +95,7 @@ function createFrame(): void {
 
   const nextIframe = document.createElement('iframe');
   nextIframe.setAttribute('sandbox', 'allow-scripts');
-  nextIframe.title = 'Sandbox experiment';
+  nextIframe.title = 'JavaScript sandbox output';
   nextIframe.src = frameUrl;
   nextIframe.style.width = '100%';
   nextIframe.style.height = '100%';

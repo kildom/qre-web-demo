@@ -1,0 +1,59 @@
+:root {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color: #d4d4d4;
+  background: #1e1e1e;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  margin: 0;
+  background: #1e1e1e;
+  color: #d4d4d4;
+}
+
+body {
+  overflow: auto;
+}
+
+.qre-console-output {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  background: #1e1e1e;
+  color: #d4d4d4;
+  font-size: 12px;
+}
+
+.qre-console-entry {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.qre-console-method {
+  color: #858585;
+}
+
+.qre-console-entry pre {
+  min-width: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qre-console-error {
+  color: #f48771;
+}
+
+.qre-console-warn {
+  color: #dcdcaa;
+}
