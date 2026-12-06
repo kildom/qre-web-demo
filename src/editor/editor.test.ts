@@ -1,36 +1,92 @@
-import { fireEvent } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const monacoMock = vi.hoisted(() => ({
+  editor: {
+    create: vi.fn(),
+    setModelLanguage: vi.fn(),
+  },
+}));
+
+vi.mock('monaco-editor/editor/editor.api.js', () => monacoMock);
+vi.mock('monaco-editor/language/typescript/monaco.contribution.js', () => ({}));
+vi.mock('monaco-editor/languages/definitions/javascript/register.js', () => ({}));
+vi.mock('monaco-editor/editor/editor.worker.js?worker', () => ({
+  default: class EditorWorker {},
+}));
+vi.mock('monaco-editor/language/typescript/ts.worker.js?worker', () => ({
+  default: class TypeScriptWorker {},
+}));
+
 import { initializeEditor, setEditorContent } from './editor.ts';
 
 describe('editor module', () => {
-  it('creates a full-area textarea and reports user and programmatic content changes', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const changes: string[] = [];
+  beforeEach(() => {
+    monacoMock.editor.create.mockReset();
+    monacoMock.editor.setModelLanguage.mockReset();
+  });
 
-    await initializeEditor(container, (content) => changes.push(content));
-    const textarea = container.querySelector<HTMLTextAreaElement>('textarea');
-    expect(textarea).not.toBeNull();
-    if (!textarea) {
-      return;
-    }
+  it('uses one Monaco editor and falls back to JavaScript for unsupported languages', async () => {
+    await expect(setEditorContent('not ready', 'javascript')).rejects.toThrow(
+      'Editor has not been initialized.',
+    );
 
-    expect(textarea.getAttribute('aria-label')).toBe('Code editor');
+    const model = {};
+    const listeners: Array<() => void> = [];
+    const editorNode = document.createElement('div');
+    let value = '';
+    const fakeEditor = {
+      getDomNode: () => editorNode,
+      getModel: () => model,
+      getValue: () => value,
+      setValue: (content: string) => {
+        value = content;
+        listeners.forEach((listener) => listener());
+      },
+      onDidChangeModelContent: (listener: () => void) => {
+        listeners.push(listener);
+        return { dispose: vi.fn() };
+      },
+    };
+    monacoMock.editor.create.mockReturnValue(fakeEditor);
+
+    const firstContainer = document.createElement('div');
+    const firstChanges: string[] = [];
+    await initializeEditor(firstContainer, (content) => firstChanges.push(content));
+
+    expect(monacoMock.editor.create).toHaveBeenCalledWith(
+      firstContainer,
+      expect.objectContaining({
+        language: 'javascript',
+        ariaLabel: 'Code editor',
+        automaticLayout: true,
+      }),
+    );
     await setEditorContent('const example = 1;', 'javascript');
-    expect(textarea.value).toBe('const example = 1;');
-    expect(textarea.dataset.language).toBe('javascript');
-    expect(changes).toEqual(['const example = 1;']);
+    expect(value).toBe('const example = 1;');
+    expect(firstChanges).toEqual(['const example = 1;']);
 
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     await setEditorContent('const example: number = 1;', 'typescript');
-    expect(textarea.value).toBe('const example: number = 1;');
-    expect(textarea.dataset.language).toBe('typescript');
+    expect(consoleError).toHaveBeenCalledWith(
+      'Unsupported editor language: typescript. Falling back to JavaScript.',
+    );
+    expect(monacoMock.editor.setModelLanguage).toHaveBeenLastCalledWith(model, 'javascript');
 
-    textarea.value = 'const edited = true;';
-    fireEvent.input(textarea);
-    expect(changes).toEqual([
+    value = 'const edited = true;';
+    listeners.forEach((listener) => listener());
+    expect(firstChanges).toEqual([
       'const example = 1;',
       'const example: number = 1;',
       'const edited = true;',
     ]);
+
+    const secondContainer = document.createElement('div');
+    const secondChanges: string[] = [];
+    await initializeEditor(secondContainer, (content) => secondChanges.push(content));
+    await setEditorContent('const moved = true;', 'javascript');
+
+    expect(monacoMock.editor.create).toHaveBeenCalledTimes(1);
+    expect(secondContainer.firstChild).toBe(editorNode);
+    expect(secondChanges).toEqual(['const moved = true;']);
   });
 });

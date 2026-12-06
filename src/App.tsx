@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonGroup, Card, H1, H5 } from '@blueprintjs/core';
-import { initializeEditor, setEditorContent, type EditorLanguage } from './editor/editor.ts';
+import { initializeEditor, setEditorContent } from './editor/editor.ts';
 import SandboxExperiment from './sandbox/SandboxExperiment.tsx';
 import { compress, decompress } from './worker/helperWorkerClient.ts';
 
@@ -9,7 +9,6 @@ const INITIAL_EDITOR_CONTENT = 'const greeting = "Hello, QRE";';
 export default function App() {
   const [runCount, setRunCount] = useState(0);
   const [editorContent, setEditorContentState] = useState(INITIAL_EDITOR_CONTENT);
-  const [editorLanguage, setEditorLanguage] = useState<EditorLanguage>('javascript');
   const [compressedText, setCompressedText] = useState('');
   const [compressionError, setCompressionError] = useState<string | null>(null);
   const [compressionBusy, setCompressionBusy] = useState(false);
@@ -24,11 +23,6 @@ export default function App() {
     void initializeEditor(editorHost, setEditorContentState)
       .then(() => setEditorContent(INITIAL_EDITOR_CONTENT, 'javascript'));
   }, []);
-
-  function selectEditorLanguage(language: EditorLanguage): void {
-    setEditorLanguage(language);
-    void setEditorContent(editorContent, language);
-  }
 
   async function compressEditorContent(): Promise<void> {
     setCompressionBusy(true);
@@ -47,7 +41,7 @@ export default function App() {
     setCompressionError(null);
     try {
       const content = await decompress(compressedText);
-      await setEditorContent(content, editorLanguage);
+      await setEditorContent(content, 'javascript');
       setEditorContentState(content);
     } catch (error) {
       setCompressionError(errorToString(error));
@@ -106,26 +100,10 @@ export default function App() {
               <p className="eyebrow">EDITOR PREVIEW</p>
               <H5>Test the editor module</H5>
             </div>
-            <ButtonGroup aria-label="Editor language">
-              <Button
-                active={editorLanguage === 'javascript'}
-                minimal
-                onClick={() => selectEditorLanguage('javascript')}
-              >
-                JavaScript
-              </Button>
-              <Button
-                active={editorLanguage === 'typescript'}
-                minimal
-                onClick={() => selectEditorLanguage('typescript')}
-              >
-                TypeScript
-              </Button>
-            </ButtonGroup>
           </div>
           <div className="editor-host" ref={editorHostRef} />
           <p className="editor-footer">
-            {editorContent.length} characters · {editorLanguage}
+            {editorContent.length} characters · JavaScript
           </p>
           <div className="compression-tools">
             <div className="compression-toolbar">

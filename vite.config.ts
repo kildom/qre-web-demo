@@ -6,7 +6,7 @@ import { build, defineConfig, type Plugin } from 'vite';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 
-const minify = false;
+const minify = true;
 
 export default defineConfig({
   plugins: [react(), sandboxFramePlugin()],
