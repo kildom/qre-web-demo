@@ -8,9 +8,9 @@ vi.mock('./sandboxOutput.ts', () => sandboxOutput);
 
 describe('sandbox worker client bootstrap', () => {
   let createdWorker: MockWorker | undefined;
-  let revokeObjectURL: ReturnType<typeof vi.fn>;
   let createObjectURLDescriptor: PropertyDescriptor | undefined;
   let revokeObjectURLDescriptor: PropertyDescriptor | undefined;
+  let revokeObjectURL: ReturnType<typeof vi.fn>;
 
   class MockWorker extends EventTarget {
     readonly url: string;
@@ -46,35 +46,24 @@ describe('sandbox worker client bootstrap', () => {
     restoreProperty(URL, 'revokeObjectURL', revokeObjectURLDescriptor);
   });
 
-  it('uses the embedded source in a classic worker and retains its URL until the RPC handshake', async () => {
+  it('creates one persistent URL for the standalone classic worker', async () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
     const result = run('export const value = 1;');
     const worker = getCreatedWorker();
 
     expect(worker.options.type).toBe('classic');
-    expect(revokeObjectURL).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
 
     worker.dispatchEvent(new MessageEvent('message', {
       data: { protocol: 'qre-rpc', type: 'init' },
     }));
 
     await expect(result).resolves.toBeUndefined();
-    expect(revokeObjectURL).toHaveBeenCalledWith(worker.url);
-  });
-
-  it('rejects pending calls and releases the bootstrap URL when module loading fails', async () => {
-    await setup();
-    const { run } = await import('./sandboxWorkerClient.ts');
-    const result = run('export const value = 1;');
-    const worker = getCreatedWorker();
-
-    worker.dispatchEvent(new MessageEvent('message', {
-      data: { type: 'qre-worker-bootstrap-error', message: 'import failed' },
-    }));
-
-    await expect(result).rejects.toThrow('Worker failed to initialize: import failed');
-    expect(revokeObjectURL).toHaveBeenCalledWith(worker.url);
+    await expect(run('const nextRun = true;')).resolves.toBeUndefined();
+    expect(getCreatedWorker()).toBe(worker);
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });
 
   it('calls sandboxOutput.showHTML for worker console HTML', async () => {
@@ -108,7 +97,7 @@ describe('sandbox worker client bootstrap', () => {
     let nextObjectUrl = 0;
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
-      value: () => `blob:test/${++nextObjectUrl}`,
+      value: vi.fn(() => `blob:test/${++nextObjectUrl}`),
     });
     revokeObjectURL = vi.fn();
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });

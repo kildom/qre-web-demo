@@ -65,6 +65,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 
 - `src/sandbox/sandboxClient.ts` loads the standalone `frame.html` and creates a blob URL for an `allow-scripts` iframe.
 - The module is a singleton: it creates and retains one frame blob URL, exposes `initializeSandbox()`, `reloadSandbox()`, and the `run(code)` RPC function.
+- The sandbox worker client creates and retains one bootstrap blob URL for the lifetime of the frame.
 - Reload navigates the current iframe to an empty blob, removes it, and creates a fresh iframe using the original blob URL and a new `MessageRpc` instance.
 - The sandbox worker executes user code and forwards console output and runtime errors to the frame for display.
 - `src/sandbox/sandboxOutput.ts` appends console and error HTML to the frame and scrolls to the newest output.

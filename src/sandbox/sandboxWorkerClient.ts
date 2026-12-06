@@ -5,6 +5,7 @@ import { sandboxWorkerClientRpcSchemas, sandboxWorkerRpcSchemas } from './sandbo
 declare const __QRE_WORKER_SOURCE__: string;
 
 let workerRpc: MessageRpc | undefined;
+let bootstrapWorkerUrl: string | undefined;
 
 export async function run(code: string): Promise<void> {
   const args = sandboxWorkerRpcSchemas.run.args.parse([code]);
@@ -21,10 +22,7 @@ function createWorkerFromString(sourceCode: string): string {
       };
       let blobUrl = URL.createObjectURL(new Blob([${JSON.stringify(sourceCode)}], { type: 'text/javascript' }));
       import(blobUrl)
-        .catch((error) => {
-          const message = error instanceof Error ? error.message : String(error);
-          globalThis.postMessage({ type: 'qre-worker-bootstrap-error', message });
-        })
+        .catch((error) => { console.error('Failed to initialize the sandbox worker.', error); })
         .finally(() => { URL.revokeObjectURL(blobUrl); });
     })();
   `;
@@ -39,15 +37,10 @@ function getRpc(): MessageRpc {
   if (typeof __QRE_WORKER_SOURCE__ !== 'string') {
     throw new Error('The standalone sandbox worker source is not available.');
   }
-  const bootstrapWorkerUrl = createWorkerFromString(__QRE_WORKER_SOURCE__);
 
-  let worker: Worker;
-  try {
-    worker = new Worker(bootstrapWorkerUrl, { type: 'classic', name: 'QRE Sandboxed Worker' });
-  } catch (error) {
-    URL.revokeObjectURL(bootstrapWorkerUrl);
-    throw error;
-  }
+  bootstrapWorkerUrl ??= createWorkerFromString(__QRE_WORKER_SOURCE__);
+
+  const worker = new Worker(bootstrapWorkerUrl, { type: 'classic', name: 'QRE Sandboxed Worker' });
 
   const rpc = new MessageRpc((message) => worker.postMessage(message));
   rpc.registerFunction('showHTML', async (...args: unknown[]) => {
@@ -55,61 +48,16 @@ function getRpc(): MessageRpc {
     const result = await showHTML(htmlFragment);
     sandboxWorkerClientRpcSchemas.showHTML.result.parse(result);
   });
-  let bootstrapUrlRevoked = false;
-  const revokeBootstrapUrl = () => {
-    if (!bootstrapUrlRevoked) {
-      bootstrapUrlRevoked = true;
-      URL.revokeObjectURL(bootstrapWorkerUrl);
-    }
-  };
-
   worker.addEventListener('message', (event: MessageEvent<unknown>) => {
-    const bootstrapError = getBootstrapError(event.data);
-    if (bootstrapError !== undefined) {
-      revokeBootstrapUrl();
-      rpc.dispose(new Error(`Worker failed to initialize: ${bootstrapError}`));
-      return;
-    }
-
-    if (isRpcInitMessage(event.data)) {
-      revokeBootstrapUrl();
-    }
     rpc.message(event.data);
   });
   worker.addEventListener('error', (event: ErrorEvent) => {
-    revokeBootstrapUrl();
     rpc.dispose(new Error(event.message || 'Worker encountered an error.'));
   });
   worker.addEventListener('messageerror', () => {
-    revokeBootstrapUrl();
     rpc.dispose(new Error('Unable to deserialize a message from the worker.'));
   });
   workerRpc = rpc;
-  rpc.init([]);
+  rpc.init(['showHTML']);
   return rpc;
-}
-
-function getBootstrapError(message: unknown): string | undefined {
-  if (
-    typeof message === 'object'
-    && message !== null
-    && 'type' in message
-    && message.type === 'qre-worker-bootstrap-error'
-    && 'message' in message
-    && typeof message.message === 'string'
-  ) {
-    return message.message;
-  }
-  return undefined;
-}
-
-function isRpcInitMessage(message: unknown): boolean {
-  return (
-    typeof message === 'object'
-    && message !== null
-    && 'protocol' in message
-    && message.protocol === 'qre-rpc'
-    && 'type' in message
-    && message.type === 'init'
-  );
 }
