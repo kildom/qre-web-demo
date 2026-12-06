@@ -218,12 +218,36 @@ describe('QRE playground', () => {
 
     render(<App />);
     const firstTab = await screen.findByRole('tab', { name: /First\.js/ });
+    const secondTab = screen.getByRole('tab', { name: /Second\.js/ });
     const thirdTab = screen.getByRole('tab', { name: /Third\.js/ });
+    const bounds = (left: number) => ({
+      x: left,
+      y: 0,
+      left,
+      right: left + 100,
+      top: 0,
+      bottom: 40,
+      width: 100,
+      height: 40,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(firstTab, 'getBoundingClientRect').mockReturnValue(bounds(0));
+    vi.spyOn(secondTab, 'getBoundingClientRect').mockReturnValue(bounds(110));
+    vi.spyOn(thirdTab, 'getBoundingClientRect').mockReturnValue(bounds(220));
+    const tabsRow = firstTab.closest('.tabs-row');
+    if (!tabsRow) throw new Error('Tabs row was not rendered.');
+    const dragOverAt = (clientX: number) => fireEvent(
+      tabsRow,
+      new MouseEvent('dragover', { bubbles: true, clientX }),
+    );
 
     fireEvent.dragStart(firstTab);
-    fireEvent.dragOver(thirdTab);
+    expect(firstTab.classList.contains('file-tab-dragging')).toBe(true);
+    dragOverAt(105);
+    expect(secondTab.classList.contains('file-tab-drop-before')).toBe(true);
+    dragOverAt(290);
     expect(thirdTab.classList.contains('file-tab-drop-after')).toBe(true);
-    fireEvent.drop(thirdTab);
+    fireEvent(tabsRow, new MouseEvent('drop', { bubbles: true, clientX: 290 }));
 
     await waitFor(() => {
       expect(storage.reorderFiles).toHaveBeenCalledWith(['file-2', 'file-3', 'file-1']);
