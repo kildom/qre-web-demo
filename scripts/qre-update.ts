@@ -7,7 +7,7 @@ import { compress as compressStr77, decompress as decompressStr77 } from '../src
 const DEFAULT_REMOTE = 'https://github.com/kildom/qre.git';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tempRoot = join(projectRoot, 'temp');
-const outputPath = join(projectRoot, 'public', 'qre-import-map.json');
+const outputPath = join(projectRoot, 'src', 'qre', 'versions.ts');
 const DAY_IN_SECONDS = 24 * 60 * 60;
 const CHANNEL_ORDER: Record<Channel, number> = { alpha: 0, beta: 1, latest: 2 };
 
@@ -32,7 +32,7 @@ interface VersionEntry extends VersionTag {
 }
 
 interface ImportData {
-  imports: Record<string, number>;
+  modules: Record<string, number>;
   code: string[];
   declaration: string[];
 }
@@ -62,10 +62,10 @@ function compareRelease(left: VersionTag, right: VersionTag): number {
 }
 
 function compareTagOrder(left: VersionTag, right: VersionTag): number {
-  return compareVersion(left, right) ||
-    CHANNEL_ORDER[left.channel] - CHANNEL_ORDER[right.channel] ||
-    left.updateIndex - right.updateIndex ||
-    left.tag.localeCompare(right.tag);
+  return compareVersion(right, left) ||
+    CHANNEL_ORDER[right.channel] - CHANNEL_ORDER[left.channel] ||
+    right.updateIndex - left.updateIndex ||
+    right.tag.localeCompare(left.tag);
 }
 
 function latestByVersion<T extends VersionTag>(tags: readonly T[]): T | null {
@@ -92,26 +92,26 @@ export function filterVersionTags(tags: readonly VersionTag[], now = Date.now())
   });
 }
 
-function addVersionAliases(imports: Record<string, number>, moduleName: ModuleName, specifier: string, tagIndex: number): void {
-  imports[`${moduleName}@v${specifier}`] = tagIndex;
-  imports[`${moduleName}@${specifier}`] = tagIndex;
+function addVersionAliases(modules: Record<string, number>, moduleName: ModuleName, specifier: string, tagIndex: number): void {
+  modules[`${moduleName}@v${specifier}`] = tagIndex;
+  modules[`${moduleName}@${specifier}`] = tagIndex;
 }
 
 export function buildImportData(entries: readonly VersionEntry[]): ImportData {
   const orderedEntries = [...entries].sort(compareTagOrder);
-  const imports: Record<string, number> = {};
+  const modules: Record<string, number> = {};
   const code = compressStrings(orderedEntries.map((entry) => entry.code), 'code');
   const declaration = compressStrings(orderedEntries.map((entry) => entry.declaration), 'declaration');
   const indexByTag = new Map(orderedEntries.map((entry, index) => [entry.tag, index]));
   const add = (specifier: string, tag: VersionEntry): void => {
     const index = indexByTag.get(tag.tag);
     if (index === undefined) throw new Error(`Missing code index for ${tag.tag}`);
-    imports[specifier] = index;
+    modules[specifier] = index;
   };
   const addVersion = (specifier: string, tag: VersionEntry): void => {
     const index = indexByTag.get(tag.tag);
     if (index === undefined) throw new Error(`Missing code index for ${tag.tag}`);
-    addVersionAliases(imports, tag.moduleName, specifier, index);
+    addVersionAliases(modules, tag.moduleName, specifier, index);
   };
   const stableTags = orderedEntries.filter((entry) => entry.channel === 'latest');
   const latestStable = latestByVersion(stableTags);
@@ -156,7 +156,16 @@ export function buildImportData(entries: readonly VersionEntry[]): ImportData {
     for (const [version, tag] of byVersion) addVersion(`${version}-${channel}`, tag);
   }
 
-  return { imports, code, declaration };
+  return { modules, code, declaration };
+}
+
+export function formatVersionsModule(data: ImportData): string {
+  return [
+    `export const modules = ${JSON.stringify(data.modules, null, 2)} as const;`,
+    `export const code = ${JSON.stringify(data.code, null, 2)} as const;`,
+    `export const declaration = ${JSON.stringify(data.declaration, null, 2)} as const;`,
+    '',
+  ].join('\n');
 }
 
 function compressStrings(values: readonly string[], field: 'code' | 'declaration'): string[] {
@@ -193,7 +202,7 @@ export function formatTagSummary(entries: readonly VersionEntry[], data: ImportD
       throw new Error(`Missing compressed data for ${entry.tag}`);
     }
 
-    const importNames = Object.entries(data.imports)
+    const importNames = Object.entries(data.modules)
       .filter(([, codeIndex]) => codeIndex === index)
       .map(([name]) => name)
       .sort((left, right) => left.localeCompare(right));
@@ -351,9 +360,9 @@ async function main(): Promise<void> {
       entries.push(await processTag(repositoryPath, tag));
     }
 
-    await mkdir(dirname(outputPath), { recursive: true });
     const importData = buildImportData(entries);
-    await writeFile(outputPath, `${JSON.stringify(importData, null, 2)}\n`, 'utf8');
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, formatVersionsModule(importData), 'utf8');
     console.log(`Wrote ${entries.length} QRE versions to ${outputPath}`);
     console.log(formatTagSummary(entries, importData));
   } finally {

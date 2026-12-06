@@ -3,6 +3,7 @@ import { sandboxRpcSchemas, type SandboxCodeType } from './sandboxRpcSchema.ts';
 
 let container: HTMLElement | undefined;
 let frameUrl: string | undefined;
+let emptyFrameUrl: string | undefined;
 let iframe: HTMLIFrameElement | undefined;
 let rpc: MessageRpc | undefined;
 let messageListener: ((event: MessageEvent<unknown>) => void) | undefined;
@@ -133,28 +134,7 @@ function createFrame(): void {
 }
 
 async function createFrameUrl(): Promise<string> {
-  const stylesheetLinks = Array.from(
-    document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'),
-  );
-  const [frameHtml, frameScript, stylesheets] = await Promise.all([
-    fetchText(new URL('frame.html', document.baseURI)),
-    fetchText(new URL('frame.js', document.baseURI)),
-    Promise.all(stylesheetLinks.map((link) => fetchText(link.href))),
-  ]);
-
-  if (!frameHtml.includes('/* JS */') || !frameHtml.includes('/* CSS */')) {
-    throw new Error('frame.html must contain both /* JS */ and /* CSS */ placeholders.');
-  }
-
-  const css = [
-    ...stylesheets,
-    ...Array.from(document.querySelectorAll<HTMLStyleElement>('style'), (style) =>
-      style.textContent ?? '',
-    ),
-  ].join('\n\n');
-  const html = frameHtml
-    .replace('/* JS */', () => frameScript)
-    .replace('/* CSS */', () => css);
+  const html = await fetchText(new URL('frame.html', document.baseURI));
   return URL.createObjectURL(new Blob([html], { type: 'text/html' }));
 }
 
@@ -164,15 +144,14 @@ async function destroyFrame(currentIframe: HTMLIFrameElement): Promise<void> {
     return;
   }
 
-  const emptyFrameUrl = URL.createObjectURL(new Blob([], { type: 'text/html' }));
+  const emptyUrl = emptyFrameUrl ??= URL.createObjectURL(new Blob([], { type: 'text/html' }));
   try {
     await new Promise<void>((resolve) => {
       currentIframe.addEventListener('load', () => resolve(), { once: true });
-      currentIframe.src = emptyFrameUrl;
+      currentIframe.src = emptyUrl;
     });
   } finally {
     currentIframe.remove();
-    URL.revokeObjectURL(emptyFrameUrl);
   }
 }
 
