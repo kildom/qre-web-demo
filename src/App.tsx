@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonGroup, Card, H1, H5 } from '@blueprintjs/core';
 import { initializeEditor, setEditorContent, type EditorLanguage } from './editor/editor.ts';
 import SandboxExperiment from './sandbox/SandboxExperiment.tsx';
-import { compress, decompress } from './worker/workerClient.ts';
+import { compress, decompress } from './worker/helperWorkerClient.ts';
 
 const INITIAL_EDITOR_CONTENT = 'const greeting = "Hello, QRE";';
 

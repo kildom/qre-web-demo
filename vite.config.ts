@@ -14,12 +14,10 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: resolve(projectRoot, 'index.html'),
-        worker: resolve(projectRoot, 'src/worker.ts'),
       },
       output: {
         minify,
-        entryFileNames: (chunk) =>
-          chunk.name === 'worker' ? '[name].js' : 'assets/[name]-[hash].js',
+        entryFileNames: 'assets/[name]-[hash].js',
       },
     },
   },
@@ -28,9 +26,8 @@ export default defineConfig({
 function sandboxFramePlugin(): Plugin {
   let command: 'build' | 'serve' = 'serve';
   let framePath = '/frame.html';
-  let workerPath = '/worker.js';
   let frameHtmlPromise: Promise<string> | undefined;
-  let workerSourcePromise: Promise<string> | undefined;
+  let sandboxWorkerSourcePromise: Promise<string> | undefined;
 
   return {
     name: 'qre-sandbox-frame',
@@ -38,7 +35,6 @@ function sandboxFramePlugin(): Plugin {
       command = config.command;
       const baseUrl = new URL(config.base, 'http://vite/');
       framePath = new URL('frame.html', baseUrl).pathname;
-      workerPath = new URL('worker.js', baseUrl).pathname;
     },
     configureServer(server) {
       server.watcher.on('change', (filePath) => {
@@ -47,28 +43,26 @@ function sandboxFramePlugin(): Plugin {
           || filePath === resolve(projectRoot, 'frame.html')
         ) {
           frameHtmlPromise = undefined;
-          workerSourcePromise = undefined;
+          sandboxWorkerSourcePromise = undefined;
         }
       });
 
       server.middlewares.use((request, response, next) => {
         const requestPath = new URL(request.url ?? '/', 'http://vite/').pathname;
-        if (requestPath !== framePath && requestPath !== workerPath) {
+        if (requestPath !== framePath) {
           next();
           return;
         }
 
-        const isFrame = requestPath === framePath;
-        if (isFrame && !frameHtmlPromise) {
-          const currentBuild = getWorkerSource().then(buildStandaloneFrame);
+        if (!frameHtmlPromise) {
+          const currentBuild = getSandboxWorkerSource().then(buildStandaloneFrame);
           frameHtmlPromise = currentBuild;
           void currentBuild.catch(() => {
             if (frameHtmlPromise === currentBuild) frameHtmlPromise = undefined;
           });
         }
-        if (!isFrame && !workerSourcePromise) getWorkerSource();
 
-        const output = isFrame ? frameHtmlPromise : workerSourcePromise;
+        const output = frameHtmlPromise;
         if (!output) {
           next(new Error('Standalone sandbox output was not initialized.'));
           return;
@@ -77,10 +71,7 @@ function sandboxFramePlugin(): Plugin {
         void output
           .then((content) => {
             response.statusCode = 200;
-            response.setHeader(
-              'Content-Type',
-              isFrame ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8',
-            );
+            response.setHeader('Content-Type', 'text/html; charset=utf-8');
             response.setHeader('Cache-Control', 'no-store');
             response.end(content);
           })
@@ -96,19 +87,19 @@ function sandboxFramePlugin(): Plugin {
     },
   };
 
-  function getWorkerSource(): Promise<string> {
-    if (!workerSourcePromise) {
-      const currentBuild = buildStandaloneWorker();
-      workerSourcePromise = currentBuild;
+  function getSandboxWorkerSource(): Promise<string> {
+    if (!sandboxWorkerSourcePromise) {
+      const currentBuild = buildStandaloneSandboxWorker();
+      sandboxWorkerSourcePromise = currentBuild;
       void currentBuild.catch(() => {
-        if (workerSourcePromise === currentBuild) workerSourcePromise = undefined;
+        if (sandboxWorkerSourcePromise === currentBuild) sandboxWorkerSourcePromise = undefined;
       });
     }
-    return workerSourcePromise;
+    return sandboxWorkerSourcePromise;
   }
 }
 
-async function buildStandaloneWorker(): Promise<string> {
+async function buildStandaloneSandboxWorker(): Promise<string> {
   const result = await build({
     configFile: false,
     root: projectRoot,
@@ -118,12 +109,12 @@ async function buildStandaloneWorker(): Promise<string> {
     build: {
       write: false,
       rollupOptions: {
-        input: resolve(projectRoot, 'src/worker.ts'),
+        input: resolve(projectRoot, 'src/sandbox/sandboxWorker.ts'),
         output: {
           minify,
           codeSplitting: false,
-          entryFileNames: 'worker.js',
-          format: 'es',
+          entryFileNames: 'sandboxWorker.js',
+          format: 'iife',
         },
       },
     },
@@ -136,10 +127,10 @@ async function buildStandaloneWorker(): Promise<string> {
   );
 
   if (!workerChunk || workerChunk.type !== 'chunk') {
-    throw new Error('Vite did not produce the standalone worker script.');
+    throw new Error('Vite did not produce the standalone sandbox worker script.');
   }
   if (workerChunk.imports.length > 0 || workerChunk.dynamicImports.length > 0) {
-    throw new Error('The standalone worker script cannot contain external imports.');
+    throw new Error('The standalone sandbox worker script cannot contain external imports.');
   }
   return workerChunk.code;
 }
@@ -234,11 +225,10 @@ async function buildStandaloneFrame(workerSource: string): Promise<string> {
 }
 
 async function writeStandaloneAssets(): Promise<void> {
-  const workerSource = await buildStandaloneWorker();
+  const workerSource = await buildStandaloneSandboxWorker();
   const html = await buildStandaloneFrame(workerSource);
   const distPath = resolve(projectRoot, 'dist');
   await mkdir(distPath, { recursive: true });
-  await writeFile(resolve(distPath, 'worker.js'), workerSource, 'utf8');
   await writeFile(resolve(distPath, 'frame.html'), html, 'utf8');
 }
 

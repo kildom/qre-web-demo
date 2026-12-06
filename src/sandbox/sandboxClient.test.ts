@@ -1,7 +1,7 @@
 import { waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageRpc } from '../rpc/messageRpc.ts';
-import { initializeSandbox, reloadSandbox, run } from './sandbox.ts';
+import { initializeSandbox, reloadSandbox, run } from './sandboxClient.ts';
 
 describe('sandbox iframe lifecycle', () => {
   let createdBlobs: Blob[];

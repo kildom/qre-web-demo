@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card, H5 } from '@blueprintjs/core';
-import { initializeSandbox, reloadSandbox, run } from './sandbox.ts';
+import { initializeSandbox, reloadSandbox, run } from './sandboxClient.ts';
 
 export default function SandboxExperiment() {
   const frameHostRef = useRef<HTMLDivElement>(null);

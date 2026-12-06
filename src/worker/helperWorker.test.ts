@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { compress as str77Compress } from '../compression/str77.ts';
 import { MessageRpc } from '../rpc/messageRpc.ts';
 
-describe('worker RPC API', () => {
-  it('decompresses str77 data using the supplied dictionary', async () => {
+describe('helper worker RPC API', () => {
+  it('compresses and decompresses strings', async () => {
     let workerMessageHandler: ((event: MessageEvent<unknown>) => void) | undefined;
     let callerRpc: MessageRpc | undefined;
     const workerScope = {
@@ -24,13 +23,13 @@ describe('worker RPC API', () => {
     vi.stubGlobal('self', workerScope);
 
     try {
-      await import('../worker.ts');
+      await import('./helperWorker.ts');
       rpc.init([]);
 
-      const dictionary = 'previous QRE version';
-      const value = 'previous QRE version plus new source';
-      const compressed = str77Compress(dictionary, value);
-      await expect(rpc.call('str77Decompress', dictionary, compressed)).resolves.toBe(value);
+      const value = 'QRE helper worker compression';
+      const compressed = await rpc.call('compress', value);
+      expect(typeof compressed).toBe('string');
+      await expect(rpc.call('decompress', compressed)).resolves.toBe(value);
     } finally {
       vi.unstubAllGlobals();
       vi.resetModules();

@@ -8,7 +8,7 @@ const sandboxMock = vi.hoisted(() => ({
   run: vi.fn(async () => {}),
 }));
 
-vi.mock('./sandbox.ts', () => ({
+vi.mock('./sandboxClient.ts', () => ({
   initializeSandbox: vi.fn(async () => {}),
   reloadSandbox: sandboxMock.reloadSandbox,
   run: sandboxMock.run,

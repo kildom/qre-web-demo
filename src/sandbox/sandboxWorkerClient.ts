@@ -1,44 +1,16 @@
 import { MessageRpc } from '../rpc/messageRpc.ts';
-import { workerClientRpcSchemas, workerRpcSchemas } from './workerRpcSchema.ts';
-import type {
-  WorkerRpcFunctionArguments,
-  WorkerRpcFunctionResult,
-} from './workerRpcSchema.ts';
+import { sandboxWorkerClientRpcSchemas, sandboxWorkerRpcSchemas } from './sandboxWorkerRpcSchema.ts';
 
 declare const __QRE_WORKER_SOURCE__: string;
 
 let workerRpc: MessageRpc | undefined;
 let showHTMLHandler: ((htmlFragment: string) => Promise<void>) | undefined;
 
-export async function compress(
-  ...args: WorkerRpcFunctionArguments<'compress'>
-): Promise<WorkerRpcFunctionResult<'compress'>> {
-  const result = await getRpc().call('compress', ...args);
-  return workerRpcSchemas.compress.result.parse(result);
-}
-
-export async function decompress(
-  ...args: WorkerRpcFunctionArguments<'decompress'>
-): Promise<WorkerRpcFunctionResult<'decompress'>> {
-  const result = await getRpc().call('decompress', ...args);
-  return workerRpcSchemas.decompress.result.parse(result);
-}
-
-export async function str77Decompress(
-  ...args: WorkerRpcFunctionArguments<'str77Decompress'>
-): Promise<WorkerRpcFunctionResult<'str77Decompress'>> {
-  const result = await getRpc().call('str77Decompress', ...args);
-  return workerRpcSchemas.str77Decompress.result.parse(result);
-}
-
-export async function run(
-  code: string,
-  onShowHTML: (htmlFragment: string) => Promise<void>,
-): Promise<WorkerRpcFunctionResult<'run'>> {
+export async function run(code: string, onShowHTML: (htmlFragment: string) => Promise<void>): Promise<void> {
   showHTMLHandler = onShowHTML;
-  const args = workerRpcSchemas.run.args.parse([code]);
+  const args = sandboxWorkerRpcSchemas.run.args.parse([code]);
   const result = await getRpc().call('run', ...args);
-  return workerRpcSchemas.run.result.parse(result);
+  sandboxWorkerRpcSchemas.run.result.parse(result);
 }
 
 function createWorkerFromString(sourceCode: string): string {
@@ -65,44 +37,31 @@ function getRpc(): MessageRpc {
     return workerRpc;
   }
 
-  let workerPath: string;
-  let workerType: WorkerType;
-  let workerName: string;
-  let bootstrapWorkerUrl: string | undefined;
-
-  if (typeof(__QRE_WORKER_SOURCE__) === 'string') {
-    workerPath = createWorkerFromString(__QRE_WORKER_SOURCE__);
-    bootstrapWorkerUrl = workerPath;
-    workerType = 'classic';
-    workerName = 'QRE Sandboxed Worker';
-  } else {
-    workerPath = `${import.meta.env.BASE_URL}${import.meta.env.DEV ? 'src/worker.ts' : 'worker.js'}`;
-    workerType = 'module';
-    workerName = 'QRE Helper Worker';
+  if (typeof __QRE_WORKER_SOURCE__ !== 'string') {
+    throw new Error('The standalone sandbox worker source is not available.');
   }
+  const bootstrapWorkerUrl = createWorkerFromString(__QRE_WORKER_SOURCE__);
 
   let worker: Worker;
   try {
-    worker = new Worker(workerPath, { type: workerType, name: workerName });
+    worker = new Worker(bootstrapWorkerUrl, { type: 'classic', name: 'QRE Sandboxed Worker' });
   } catch (error) {
-    if (bootstrapWorkerUrl) {
-      URL.revokeObjectURL(bootstrapWorkerUrl);
-    }
+    URL.revokeObjectURL(bootstrapWorkerUrl);
     throw error;
   }
 
   const rpc = new MessageRpc((message) => worker.postMessage(message));
   rpc.registerFunction('showHTML', async (...args: unknown[]) => {
-    const [htmlFragment] = workerClientRpcSchemas.showHTML.args.parse(args);
+    const [htmlFragment] = sandboxWorkerClientRpcSchemas.showHTML.args.parse(args);
     if (!showHTMLHandler) {
       throw new Error('The sandbox frame has not provided a console output handler.');
     }
     const result = await showHTMLHandler(htmlFragment);
-    workerClientRpcSchemas.showHTML.result.parse(result);
+    sandboxWorkerClientRpcSchemas.showHTML.result.parse(result);
   });
   let bootstrapUrlRevoked = false;
   const revokeBootstrapUrl = () => {
-    if (bootstrapWorkerUrl && !bootstrapUrlRevoked) {
+    if (!bootstrapUrlRevoked) {
       bootstrapUrlRevoked = true;
       URL.revokeObjectURL(bootstrapWorkerUrl);
     }
