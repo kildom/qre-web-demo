@@ -8,7 +8,6 @@ import {
   Icon,
   InputGroup,
   Menu,
-  MenuDivider,
   MenuItem,
   Navbar,
   PopoverNext,
@@ -43,6 +42,12 @@ interface SharedFile {
   content: string;
 }
 
+interface SampleScript {
+  name: string;
+  title: string;
+  content: string;
+}
+
 type TabDropPosition = 'before' | 'after';
 
 interface TabDropTarget {
@@ -57,6 +62,8 @@ export default function App() {
   const [storageReady, setStorageReady] = useState(false);
   const [editorReady, setEditorReady] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [samples, setSamples] = useState<readonly SampleScript[]>([]);
+  const [samplesLoaded, setSamplesLoaded] = useState(false);
   const [renamingFileId, setRenamingFileId] = useState<FileId | null>(null);
   const [renamingValue, setRenamingValue] = useState('');
   const [appError, setAppError] = useState<string | null>(null);
@@ -67,7 +74,6 @@ export default function App() {
   const storageReadyRef = useRef(false);
   const selectionVersionRef = useRef(0);
   const creatingInitialFileRef = useRef(false);
-  const pendingSavedFileIdRef = useRef<FileId | null>(null);
   const draggedFileIdRef = useRef<FileId | null>(null);
   const dropTargetRef = useRef<TabDropTarget | null>(null);
   const [draggedFileId, setDraggedFileId] = useState<FileId | null>(null);
@@ -80,7 +86,7 @@ export default function App() {
 
   const activateFile = useCallback(async (id: FileId): Promise<void> => {
     try {
-      window.localStorage.setItem(ACTIVE_FILE_ID_KEY, JSON.stringify(id));
+      window.sessionStorage.setItem(ACTIVE_FILE_ID_KEY, JSON.stringify(id));
     } catch (error) {
       reportError('Could not save the active file', error);
     }
@@ -112,14 +118,27 @@ export default function App() {
   }, [reportError]);
 
   useEffect(() => {
+    let active = true;
+    void loadSamples()
+      .then((loadedSamples) => {
+        if (active) setSamples(loadedSamples);
+      })
+      .catch((error: unknown) => {
+        if (active) reportError('Could not load sample scripts', error);
+      })
+      .finally(() => {
+        if (active) setSamplesLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reportError]);
+
+  useEffect(() => {
     setFileListChangeCallback((nextFiles) => {
       filesRef.current = nextFiles;
       setFiles(nextFiles);
-      const pendingId = pendingSavedFileIdRef.current;
-      if (pendingId !== null && nextFiles.some((file) => file.id === pendingId)) {
-        pendingSavedFileIdRef.current = null;
-        void activateFile(pendingId);
-      }
     });
     setFileContentChangeCallback((changedFile) => {
       if (changedFile.id !== activeFileIdRef.current || changedFile.content === null) return;
@@ -196,29 +215,6 @@ export default function App() {
   }, [activateFile, handleEditorContentChange, reportError]);
 
   useEffect(() => {
-    const handleActiveFileStorage = (event: StorageEvent) => {
-      if (event.key !== ACTIVE_FILE_ID_KEY || event.newValue === null) return;
-      let id: FileId;
-      try {
-        id = parseSavedActiveFileId(event.newValue);
-      } catch (error) {
-        reportError("Could not read another window's active file", error);
-        return;
-      }
-
-      if (filesRef.current.some((file) => file.id === id)) {
-        pendingSavedFileIdRef.current = null;
-        void activateFile(id);
-      } else {
-        pendingSavedFileIdRef.current = id;
-      }
-    };
-
-    window.addEventListener('storage', handleActiveFileStorage);
-    return () => window.removeEventListener('storage', handleActiveFileStorage);
-  }, [activateFile, reportError]);
-
-  useEffect(() => {
     if (!storageReady) return;
     if (activeFileId !== null && files.some((file) => file.id === activeFileId)) return;
 
@@ -261,6 +257,32 @@ export default function App() {
       setAppError(null);
     } catch (error) {
       reportError('Could not create a JavaScript file', error);
+    }
+  }
+
+  async function openSample(sample: SampleScript): Promise<void> {
+    try {
+      const existingFile = await findFileWithNameAndContent(
+        filesRef.current,
+        sample.name,
+        sample.content,
+      );
+      if (existingFile) {
+        await activateFile(existingFile.id);
+      } else {
+        const id = await createFile(
+          sample.name,
+          nextFileOrder(filesRef.current),
+          sample.content,
+        );
+        const currentFiles = await listFiles();
+        filesRef.current = currentFiles;
+        setFiles(currentFiles);
+        await activateFile(id);
+      }
+      setAppError(null);
+    } catch (error) {
+      reportError('Could not open the sample', error);
     }
   }
 
@@ -343,14 +365,21 @@ export default function App() {
               placement="bottom"
               content={(
                 <Menu large>
-                  <MenuItem text="number.js" icon="document" label="Match JS floating point number" disabled />
-                  <MenuItem text="json-array.js" icon="document" label="Match JSON array of numbers" disabled />
-                  <MenuItem text="ipv4-address.js" icon="document" label="Match IPv4 address" disabled />
-                  <MenuItem text="time.js" icon="document" label="Match time in both 12 and 24-hour format" disabled />
-                  <MenuDivider />
-                  <MenuItem text="Open tutorial" icon="share" label="Go to tutorial page first" disabled />
-                  <MenuItem text="tutorial-1.js" icon="document" label="Simple expression" disabled />
-                  <MenuItem text="tutorial-1a.js" icon="document" label="Simple expression with character class" disabled />
+                  {samples.length > 0 ? samples.map((sample) => (
+                    <MenuItem
+                      key={sample.name}
+                      text={sample.name}
+                      icon="document"
+                      label={sample.title}
+                      onClick={() => void openSample(sample)}
+                      disabled={!storageReady}
+                    />
+                  )) : (
+                    <MenuItem
+                      text={samplesLoaded ? 'Samples unavailable' : 'Loading samples...'}
+                      disabled
+                    />
+                  )}
                 </Menu>
               )}
             >
@@ -538,12 +567,48 @@ async function findFileWithContent(
   return undefined;
 }
 
+async function findFileWithNameAndContent(
+  currentFiles: readonly FileInfo[],
+  name: string,
+  content: string,
+): Promise<FileInfo | undefined> {
+  for (const file of currentFiles) {
+    if (file.name === name && (await getFileContent(file.id)) === content) return file;
+  }
+  return undefined;
+}
+
+async function loadSamples(): Promise<SampleScript[]> {
+  const response = await fetch('/samples.html');
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}.`);
+  }
+
+  const html = await response.text();
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  const scripts = Array.from(
+    document.querySelectorAll<HTMLScriptElement>('script[data-file][title]'),
+  );
+  if (scripts.length === 0) {
+    throw new Error('No sample scripts were found.');
+  }
+
+  return scripts.map((script) => {
+    const name = script.dataset.file?.trim();
+    const title = script.title.trim();
+    if (!name || !title) {
+      throw new Error('Each sample script must have a filename and title.');
+    }
+    return { name, title, content: script.textContent?.trim() ?? '' };
+  });
+}
+
 function nextFileOrder(currentFiles: readonly FileInfo[]): number {
   return currentFiles.reduce((highest, file) => Math.max(highest, file.order), -1) + 1;
 }
 
 function readSavedActiveFileId(): FileId | undefined {
-  const savedValue = window.localStorage.getItem(ACTIVE_FILE_ID_KEY);
+  const savedValue = window.sessionStorage.getItem(ACTIVE_FILE_ID_KEY);
   return savedValue === null ? undefined : parseSavedActiveFileId(savedValue);
 }
 
