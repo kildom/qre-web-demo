@@ -9,6 +9,21 @@ const workerRpc = vi.hoisted(() => ({
 
 vi.mock('./worker/helperWorkerClient.ts', () => workerRpc);
 vi.mock('./sandbox/SandboxExperiment.tsx', () => ({ default: () => null }));
+vi.mock('./editor/editor.ts', () => ({
+  initializeEditor: async (container: HTMLElement, onContentChange: (content: string) => void) => {
+    const editor = document.createElement('textarea');
+    editor.setAttribute('aria-label', 'Code editor');
+    editor.addEventListener('input', () => onContentChange(editor.value));
+    container.append(editor);
+  },
+  setEditorContent: async (content: string) => {
+    const editor = document.querySelector<HTMLTextAreaElement>('[aria-label="Code editor"]');
+    if (editor && editor.value !== content) {
+      editor.value = content;
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  },
+}));
 
 afterEach(() => cleanup());
 
@@ -21,13 +36,11 @@ describe('QRE playground starter page', () => {
     expect(screen.getByRole('status').textContent).toBe('Example run 1');
   });
 
-  it('mounts the test editor and allows switching its language', async () => {
+  it('mounts the JavaScript editor preview', async () => {
     render(<App />);
 
     expect(await screen.findByLabelText('Code editor')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'TypeScript' }));
-
-    expect(screen.getByText(/typescript$/)).toBeTruthy();
+    expect(screen.getByText(/characters · JavaScript$/)).toBeTruthy();
   });
 
   it('compresses editor content and decompresses text back into the editor', async () => {

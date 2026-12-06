@@ -1,11 +1,25 @@
+import * as monaco from 'monaco-editor/editor/editor.api.js';
+import 'monaco-editor/language/typescript/monaco.contribution.js';
+import 'monaco-editor/languages/definitions/javascript/register.js';
+import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+import TypeScriptWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
+
 export type EditorLanguage = 'javascript' | 'typescript';
 export type EditorContentChangeCallback = (content: string) => void;
 
-const TEXTAREA_CLASS_NAME = 'qre-editor-textarea';
+globalThis.MonacoEnvironment = {
+  ...globalThis.MonacoEnvironment,
+  getWorker(_workerId, label) {
+    if (label === 'javascript' || label === 'typescript') {
+      return new TypeScriptWorker();
+    }
+    return new EditorWorker();
+  },
+};
 
-let textarea: HTMLTextAreaElement | undefined;
+let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let contentChangeCallback: EditorContentChangeCallback | undefined;
-let currentContent = '';
+let editorLanguage: EditorLanguage = 'javascript';
 
 export async function initializeEditor(
   container: HTMLElement,
@@ -13,44 +27,43 @@ export async function initializeEditor(
 ): Promise<void> {
   contentChangeCallback = onContentChange;
 
-  if (!textarea) {
-    textarea = document.createElement('textarea');
-    textarea.className = TEXTAREA_CLASS_NAME;
-    textarea.setAttribute('aria-label', 'Code editor');
-    textarea.autocapitalize = 'off';
-    textarea.autocomplete = 'off';
-    textarea.spellcheck = false;
-    textarea.addEventListener('input', onInput);
-  }
-
-  container.append(textarea);
-}
-
-export async function setEditorContent(code: string, language: EditorLanguage): Promise<void> {
-  if (!textarea) {
-    throw new Error('Editor has not been initialized.');
-  }
-  if (!isEditorLanguage(language)) {
-    throw new TypeError(`Unsupported editor language: ${language}`);
-  }
-
-  textarea.dataset.language = language;
-  if (textarea.value !== code) {
-    textarea.value = code;
-    currentContent = code;
-    contentChangeCallback?.(code);
-  }
-}
-
-function onInput(): void {
-  if (!textarea || textarea.value === currentContent) {
+  if (editor) {
+    const editorNode = editor.getDomNode();
+    if (!editorNode) {
+      throw new Error('Monaco editor has no DOM node.');
+    }
+    container.append(editorNode);
     return;
   }
 
-  currentContent = textarea.value;
-  contentChangeCallback?.(currentContent);
+  editor = monaco.editor.create(container, {
+    value: '',
+    language: 'javascript',
+    ariaLabel: 'Code editor',
+    automaticLayout: true,
+  });
+  editor.onDidChangeModelContent(() => {
+    contentChangeCallback?.(editor?.getValue() ?? '');
+  });
 }
 
-function isEditorLanguage(language: string): language is EditorLanguage {
-  return language === 'javascript' || language === 'typescript';
+export async function setEditorContent(code: string, language: EditorLanguage): Promise<void> {
+  if (!editor) {
+    throw new Error('Editor has not been initialized.');
+  }
+
+  let activeLanguage = language;
+  if (activeLanguage !== 'javascript') {
+    console.error(`Unsupported editor language: ${activeLanguage}. Falling back to JavaScript.`);
+    activeLanguage = 'javascript';
+  }
+
+  const model = editor.getModel();
+  if (model && editorLanguage !== activeLanguage) {
+    monaco.editor.setModelLanguage(model, activeLanguage);
+    editorLanguage = activeLanguage;
+  }
+  if (editor.getValue() !== code) {
+    editor.setValue(code);
+  }
 }

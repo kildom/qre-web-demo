@@ -34,8 +34,9 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 
 ## Editor
 
-- The standalone test editor is `src/editor/editor.ts`; it is a singleton textarea implementation to be replaced by standalone Monaco later.
-- Its asynchronous API initializes with an element and content-change callback, and sets content with a `javascript` or `typescript` language ID.
+- `src/editor/editor.ts` owns a singleton standalone Monaco editor for the page.
+- Its asynchronous API initializes with an element and content-change callback, and sets content with a language parameter. JavaScript is currently the only supported language; other values log an error and fall back to JavaScript.
+- Vite bundles Monaco's editor worker and TypeScript language worker; the latter provides the JavaScript language service.
 
 ## Compression
 

@@ -170,26 +170,6 @@ body {
   background: #fbfcfe;
 }
 
-.qre-editor-textarea {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 18px;
-  resize: none;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: #23354e;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 14px;
-  line-height: 1.6;
-  tab-size: 2;
-}
-
-.qre-editor-textarea:focus {
-  box-shadow: inset 0 0 0 2px #8db7e8;
-}
-
 .editor-footer {
   margin: 12px 0 0;
   color: #71819a;
