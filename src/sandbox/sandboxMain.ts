@@ -18,7 +18,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 rpc.registerFunction('run', async (...args: unknown[]) => {
   try {
     const [code] = sandboxRpcSchemas.run.args.parse(args);
-    await run(code, showHTML);
+    await run(code);
   } catch (error) {
     try {
       await showHTML(renderErrorHTML(error));
