@@ -1,0 +1,31 @@
+# QRE Web Demo
+
+This is a new implementation of the Quick Regular Expressions (QRE) web playground. QRE is a more readable syntax for writing JavaScript regular expressions. The playground will let users edit and run scripts that use that syntax.
+
+## Existing demo
+
+The original project is at `/home/dok/my/qre-web-demo-old/`. Consult it for product behavior and existing QRE-related functionality when needed. This project is a fresh implementation; do not carry over the old custom esbuild build or its WebAssembly JavaScript engine.
+
+## Technology and direction
+
+- Use React and Blueprint.js, keeping their versions current.
+- Use Vite for development and builds.
+- Keep the application modular.
+- The future editor will use the standalone `monaco-editor` package directly, not `@monaco-editor/react`.
+- The future JavaScript sandbox will run in an iframe, with a worker in the iframe for executing user code. Do not implement the previous custom WebAssembly JavaScript engine.
+
+## Entry points
+
+- `index.html` and `src/main.tsx` are the main page entry point (HTML, TypeScript, and CSS).
+- `frame.ts` is the entry point for TypeScript that will run inside the sandbox iframe.
+- `worker.ts` is the entry point for the worker used by that iframe to run client code.
+
+Vite is configured to emit `frame.js` and `worker.js` as separate build outputs from the TypeScript entry points. These files are intentionally placeholders until the sandbox is implemented in a later step.
+
+## Tests and commands
+
+- Application and test source lives in `src/` as TypeScript/TSX; unit tests use Vitest with the jsdom environment.
+- `npm run dev` starts the Vite development server.
+- `npm run typecheck` checks TypeScript types.
+- `npm run build` type-checks and creates the production build.
+- `npm test` runs the unit tests.
