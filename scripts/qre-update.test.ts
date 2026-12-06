@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compress as compressStr77, decompress as decompressStr77 } from '../src/compression/str77.ts';
-import { buildImportData, filterVersionTags, parseVersionTag } from './qre-update.ts';
+import { buildImportData, filterVersionTags, formatTagSummary, parseVersionTag } from './qre-update.ts';
 
 type ParsedVersionTag = NonNullable<ReturnType<typeof parseVersionTag>>;
 
@@ -91,5 +91,18 @@ describe('qre-update version handling', () => {
     expect(decodedDeclarations).toEqual(orderedDeclarations);
     expect(data.code[1]).toBe(compressStr77(orderedCodes[0]!, orderedCodes[1]!));
     expect(data.code[1]).not.toBe(compressStr77('', orderedCodes[1]!));
+  });
+
+  it('summarizes import names and byte sizes to two decimal places', () => {
+    const entries = [{
+      ...parseTag('v1.2.3', 0),
+      moduleName: 'qre' as const,
+      code: 'a'.repeat(1024),
+      declaration: 'declare qre;',
+    }];
+    const summary = formatTagSummary(entries, buildImportData(entries));
+
+    expect(summary).toContain('Tag summary (code + declaration, UTF-8 sizes):');
+    expect(summary).toMatch(/- v1\.2\.3 \| imports: .*qre@v1\.2\.3.* \| original: 1\.01 KB \| compressed: \d+\.\d{2} KB/);
   });
 });
