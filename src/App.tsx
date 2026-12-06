@@ -22,6 +22,7 @@ import {
   getFileContent,
   initializeFileStorage,
   listFiles,
+  reorderFiles,
   renameFile,
   setFileContent,
   setFileContentChangeCallback,
@@ -42,6 +43,13 @@ interface SharedFile {
   content: string;
 }
 
+type TabDropPosition = 'before' | 'after';
+
+interface TabDropTarget {
+  id: FileId;
+  position: TabDropPosition;
+}
+
 export default function App() {
   const [files, setFiles] = useState<readonly FileInfo[]>([]);
   const [activeFileId, setActiveFileId] = useState<FileId | null>(null);
@@ -60,6 +68,10 @@ export default function App() {
   const selectionVersionRef = useRef(0);
   const creatingInitialFileRef = useRef(false);
   const pendingSavedFileIdRef = useRef<FileId | null>(null);
+  const draggedFileIdRef = useRef<FileId | null>(null);
+  const dropTargetRef = useRef<TabDropTarget | null>(null);
+  const [draggedFileId, setDraggedFileId] = useState<FileId | null>(null);
+  const [dropTarget, setDropTarget] = useState<TabDropTarget | null>(null);
 
   const reportError = useCallback((context: string, error: unknown) => {
     setAppError(`${context}: ${errorToString(error)}`);
@@ -280,6 +292,26 @@ export default function App() {
     }
   }
 
+  async function moveFileTab(sourceId: FileId, target: TabDropTarget): Promise<void> {
+    const reorderedFiles = [...filesRef.current];
+    const sourceIndex = reorderedFiles.findIndex((file) => file.id === sourceId);
+    const targetIndex = reorderedFiles.findIndex((file) => file.id === target.id);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+
+    const [file] = reorderedFiles.splice(sourceIndex, 1);
+    if (!file) return;
+    const insertionIndex = targetIndex + (target.position === 'after' ? 1 : 0);
+    reorderedFiles.splice(insertionIndex > sourceIndex ? insertionIndex - 1 : insertionIndex, 0, file);
+    if (reorderedFiles.every((item, index) => item.id === filesRef.current[index]?.id)) return;
+
+    try {
+      await reorderFiles(reorderedFiles.map((item) => item.id));
+      setAppError(null);
+    } catch (error) {
+      reportError('Could not reorder the file tabs', error);
+    }
+  }
+
   async function shareCurrentFile(): Promise<void> {
     const file = filesRef.current.find((candidate) => candidate.id === activeFileIdRef.current);
     if (!file) return;
@@ -344,9 +376,55 @@ export default function App() {
             <Tab
               key={String(file.id)}
               id={file.id}
+              className={[
+                draggedFileId === file.id ? 'file-tab-dragging' : '',
+                dropTarget?.id === file.id ? `file-tab-drop-${dropTarget.position}` : '',
+              ].filter(Boolean).join(' ')}
               onDoubleClick={() => {
                 setRenamingFileId(file.id);
                 setRenamingValue(file.name);
+              }}
+              draggable={renamingFileId !== file.id}
+              onDragStart={(event) => {
+                if (renamingFileId === file.id) {
+                  event.preventDefault();
+                  return;
+                }
+                draggedFileIdRef.current = file.id;
+                setDraggedFileId(file.id);
+                if (event.dataTransfer) {
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', JSON.stringify(file.id));
+                }
+              }}
+              onDragOver={(event) => {
+                if (draggedFileIdRef.current !== null) {
+                  event.preventDefault();
+                  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                  const bounds = event.currentTarget.getBoundingClientRect();
+                  const position = event.clientX < bounds.left + bounds.width / 2 ? 'before' : 'after';
+                  const nextTarget = { id: file.id, position } satisfies TabDropTarget;
+                  dropTargetRef.current = nextTarget;
+                  setDropTarget(nextTarget);
+                }
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                const sourceId = draggedFileIdRef.current;
+                const target = dropTargetRef.current?.id === file.id
+                  ? dropTargetRef.current
+                  : { id: file.id, position: 'before' as const };
+                draggedFileIdRef.current = null;
+                dropTargetRef.current = null;
+                setDraggedFileId(null);
+                setDropTarget(null);
+                if (sourceId !== null) void moveFileTab(sourceId, target);
+              }}
+              onDragEnd={() => {
+                draggedFileIdRef.current = null;
+                dropTargetRef.current = null;
+                setDraggedFileId(null);
+                setDropTarget(null);
               }}
             >
               {renamingFileId === file.id ? (
@@ -366,7 +444,7 @@ export default function App() {
                 />
               ) : (
                 <span className="file-tab-title">
-                  {file.name}
+                  &nbsp;&nbsp;{file.name}
                   {files.length > 1 && (
                     <Icon
                       icon="small-cross"

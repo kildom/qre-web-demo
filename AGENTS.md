@@ -28,7 +28,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - The standalone IndexedDB module is `src/storage/fileStorage.ts`.
 - It uses the `qre-web-demo-storage` IndexedDB database with ordered file records.
 - Cross-tab updates are signaled through `BroadcastChannel`; there is no polling/version record.
-- The module exposes one replaceable callback for file-list changes, one for the currently watched file's content, and only one watched file at a time.
+- The module exposes one replaceable callback for file-list changes, one for the currently watched file's content, and only one watched file at a time. `reorderFiles` updates tab order transactionally and publishes one file-list change.
 - Files have stable IDs; names are unrestricted and may be duplicated. Each file has a numeric `order`; listings are sorted by it. Creation and rename set the order, and order changes trigger the file-list callback.
 - It opens the database once and keeps it open for the page lifetime.
 - The playground in `src/App.tsx` uses this module for its JavaScript file tabs. It watches only the active file and applies same-file content changes from other browser tabs to Monaco.
@@ -80,7 +80,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 ## Playground UI
 
 - `src/App.tsx` provides the Blueprint toolbar, JavaScript file tabs, About dialog, and editor/output split view. New creates a JavaScript file; Sample items are placeholders.
-- Files are initialized from IndexedDB, created and saved through `fileStorage.ts`, and synchronized by its BroadcastChannel callbacks. Tab names can be edited by double-clicking; tabs are not reorderable.
+- Files are initialized from IndexedDB, created and saved through `fileStorage.ts`, and synchronized by its BroadcastChannel callbacks. Tab names can be edited by double-clicking, and tabs can be reordered by dragging.
 - The active file ID is stored in shared `localStorage`, restored on page entry when the file still exists, and synchronized across windows using the `storage` event. The most recently saved selection wins.
 - Share links use the helper-worker compression client to encode the active filename and source into the URL hash; opening such a link loads the file into storage.
 - `src/styles.css` styles the dark Blueprint shell and side-by-side workspace. The Monaco editor and sandbox output use dark themes.

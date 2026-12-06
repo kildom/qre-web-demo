@@ -31,6 +31,12 @@ describe('file storage', () => {
     expect(firstTabListChanges.at(-1)?.some((file) => file.id === emptyNameId && file.name === '')).toBe(true);
     expect(duplicateNameId).not.toBe(firstId);
 
+    await firstTab.reorderFiles([duplicateNameId, firstId]);
+    const reorderedFiles = await firstTab.listFiles();
+    expect(reorderedFiles.map((file) => file.id)).toEqual([duplicateNameId, firstId, emptyNameId]);
+    expect(reorderedFiles.map((file) => file.order)).toEqual([0, 1, 2]);
+    await expect(firstTab.reorderFiles([firstId, firstId])).rejects.toThrow('must be unique');
+
     await firstTab.setWatchedFile(firstId);
     expect(firstTabContentChanges.at(-1)).toMatchObject({ id: firstId, content: 'initial' });
     expect(replacedListCallbackCount).toBe(0);
@@ -84,6 +90,12 @@ describe('file storage', () => {
         .toBe('renamed from another tab');
     });
     expect(secondTabContentChanges).toHaveLength(1);
+
+    await firstTab.reorderFiles([duplicateNameId, emptyNameId, firstId]);
+    await vi.waitFor(() => {
+      expect(secondTabListChanges.at(-1)?.map((file) => file.id))
+        .toEqual([duplicateNameId, emptyNameId, firstId]);
+    });
 
     await firstTab.deleteFile(firstId);
     await vi.waitFor(() => {
