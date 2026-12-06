@@ -17,11 +17,10 @@ export default function SandboxExperiment() {
     let active = true;
 
     void initializeSandbox(frameHost)
-      .then(() => {
-        if (active) {
-          setReady(true);
-        }
-        run("console.log('This is test!')", "module");
+      .then(async () => {
+        if (!active) return;
+        setReady(true);
+        await run("import qre from 'qre@beta'; globalThis.console.log('start', typeof console); console.log('This is test!'); console.log(qre); console.log(qre`@ignore-case; 'Hello World!'`)");
         console.log("aaa");
       })
       .catch((initializationError: unknown) => {

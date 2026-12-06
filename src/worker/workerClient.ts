@@ -1,5 +1,5 @@
 import { MessageRpc } from '../rpc/messageRpc.ts';
-import { workerRpcSchemas } from './workerRpcSchema.ts';
+import { workerClientRpcSchemas, workerRpcSchemas } from './workerRpcSchema.ts';
 import type {
   WorkerRpcFunctionArguments,
   WorkerRpcFunctionResult,
@@ -8,6 +8,7 @@ import type {
 declare const __QRE_WORKER_SOURCE__: string;
 
 let workerRpc: MessageRpc | undefined;
+let showHTMLHandler: ((htmlFragment: string) => Promise<void>) | undefined;
 
 export async function compress(
   ...args: WorkerRpcFunctionArguments<'compress'>
@@ -31,8 +32,11 @@ export async function str77Decompress(
 }
 
 export async function run(
-  ...args: WorkerRpcFunctionArguments<'run'>
+  code: string,
+  onShowHTML: (htmlFragment: string) => Promise<void>,
 ): Promise<WorkerRpcFunctionResult<'run'>> {
+  showHTMLHandler = onShowHTML;
+  const args = workerRpcSchemas.run.args.parse([code]);
   const result = await getRpc().call('run', ...args);
   return workerRpcSchemas.run.result.parse(result);
 }
@@ -88,6 +92,14 @@ function getRpc(): MessageRpc {
   }
 
   const rpc = new MessageRpc((message) => worker.postMessage(message));
+  rpc.registerFunction('showHTML', async (...args: unknown[]) => {
+    const [htmlFragment] = workerClientRpcSchemas.showHTML.args.parse(args);
+    if (!showHTMLHandler) {
+      throw new Error('The sandbox frame has not provided a console output handler.');
+    }
+    const result = await showHTMLHandler(htmlFragment);
+    workerClientRpcSchemas.showHTML.result.parse(result);
+  });
   let bootstrapUrlRevoked = false;
   const revokeBootstrapUrl = () => {
     if (bootstrapWorkerUrl && !bootstrapUrlRevoked) {

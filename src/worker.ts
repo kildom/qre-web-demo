@@ -1,16 +1,10 @@
 import { compress, decompress } from './compression/stringCompression.ts';
 import { decompress as str77Decompress } from './compression/str77.ts';
 import { MessageRpc } from './rpc/messageRpc.ts';
-import { workerRpcSchemas } from './worker/workerRpcSchema.ts';
+import { run } from './runner/runner.ts';
+import { workerClientRpcSchemas, workerRpcSchemas } from './worker/workerRpcSchema.ts';
 
 const rpc = new MessageRpc((message) => (self as any).postMessage(message));
-
-declare global {
-  var __QRE_RUN_AS_SCRIPT__: (
-    code: string,
-    args: Record<string, unknown>,
-  ) => unknown;
-}
 
 self.addEventListener('message', (event) => {
   if (event instanceof MessageEvent) {
@@ -36,22 +30,12 @@ rpc.registerFunction('str77Decompress', async (...args: unknown[]) => {
 });
 
 rpc.registerFunction('run', async (...args: unknown[]) => {
-  const [code, type] = workerRpcSchemas.run.args.parse(args);
-  console.log("From worker:", code, type);
-  if (typeof globalThis.__QRE_RUN_AS_SCRIPT__ !== 'function') {
-    throw new Error("Cannot execute code outside sandbox worker!");
-  }
-  if (type === 'script') {
-    // TODO: pass correct qre
-    globalThis.__QRE_RUN_AS_SCRIPT__(code, { qre: {} });
-  } else {
-    const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    try {
-      await import(blobUrl);
-    } finally {
-      URL.revokeObjectURL(blobUrl);
-    }
-  }
+  const [code] = workerRpcSchemas.run.args.parse(args);
+  await run(code, async (htmlFragment) => {
+    const [html] = workerClientRpcSchemas.showHTML.args.parse([htmlFragment]);
+    const result = await rpc.call('showHTML', html);
+    workerClientRpcSchemas.showHTML.result.parse(result);
+  });
 });
 
 console.log("Worker initialized and ready to receive messages.");

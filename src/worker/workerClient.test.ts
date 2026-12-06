@@ -43,7 +43,7 @@ describe('worker client bootstrap', () => {
   it('uses a classic worker and retains its bootstrap URL until the RPC handshake', async () => {
     await setup();
     const { run } = await import('./workerClient.ts');
-    const result = run('export const value = 1;', 'module');
+    const result = run('export const value = 1;', async () => {});
     const worker = getCreatedWorker();
 
     expect(worker.options.type).toBe('classic');
@@ -60,7 +60,7 @@ describe('worker client bootstrap', () => {
   it('rejects pending calls and releases the bootstrap URL when module loading fails', async () => {
     await setup();
     const { run } = await import('./workerClient.ts');
-    const result = run('export const value = 1;', 'module');
+    const result = run('export const value = 1;', async () => {});
     const worker = getCreatedWorker();
 
     worker.dispatchEvent(new MessageEvent('message', {
@@ -69,6 +69,30 @@ describe('worker client bootstrap', () => {
 
     await expect(result).rejects.toThrow('Worker failed to initialize: import failed');
     expect(revokeObjectURL).toHaveBeenCalledWith(worker.url);
+  });
+
+  it('forwards worker console HTML to the frame handler', async () => {
+    await setup();
+    const { run } = await import('./workerClient.ts');
+    const showHTML = vi.fn(async () => {});
+    const result = run('console.log("hello");', showHTML);
+    const worker = getCreatedWorker();
+
+    worker.dispatchEvent(new MessageEvent('message', {
+      data: {
+        protocol: 'qre-rpc',
+        type: 'call',
+        id: 42,
+        functionName: 'showHTML',
+        args: ['<div>hello</div>'],
+      },
+    }));
+    worker.dispatchEvent(new MessageEvent('message', {
+      data: { protocol: 'qre-rpc', type: 'init' },
+    }));
+
+    await expect(result).resolves.toBeUndefined();
+    expect(showHTML).toHaveBeenCalledWith('<div>hello</div>');
   });
 
   async function setup(): Promise<void> {
