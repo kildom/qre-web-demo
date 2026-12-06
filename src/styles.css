@@ -184,24 +184,6 @@ body {
   min-height: 0;
 }
 
-.app-error,
-.app-notice {
-  z-index: 1;
-  flex: 0 0 auto;
-  padding: 6px 12px;
-  font-size: 12px;
-}
-
-.app-error {
-  background: #5a2424;
-  color: #ffd0d0;
-}
-
-.app-notice {
-  background: #1c4532;
-  color: #d2f5df;
-}
-
 @media (max-width: 680px) {
   .toolbar .bp6-navbar {
     padding: 0 5px;
