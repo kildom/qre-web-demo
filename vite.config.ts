@@ -6,6 +6,8 @@ import { build, defineConfig, type Plugin } from 'vite';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 
+const minify = false;
+
 export default defineConfig({
   plugins: [react(), sandboxFramePlugin()],
   build: {
@@ -15,6 +17,7 @@ export default defineConfig({
         worker: resolve(projectRoot, 'src/worker.ts'),
       },
       output: {
+        minify,
         entryFileNames: (chunk) =>
           chunk.name === 'worker' ? '[name].js' : 'assets/[name]-[hash].js',
       },
@@ -117,6 +120,7 @@ async function buildStandaloneWorker(): Promise<string> {
       rollupOptions: {
         input: resolve(projectRoot, 'src/worker.ts'),
         output: {
+          minify,
           codeSplitting: false,
           entryFileNames: 'worker.js',
           format: 'es',
@@ -157,6 +161,7 @@ async function buildStandaloneFrame(workerSource: string): Promise<string> {
       rollupOptions: {
         input: resolve(projectRoot, 'frame.html'),
         output: {
+          minify,
           codeSplitting: false,
         },
       },

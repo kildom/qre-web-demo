@@ -19,6 +19,7 @@ export class MessageRpc {
   private remoteReady = false;
   private expectedFunctions: ReadonlySet<string> | undefined;
   private disposed = false;
+  private disposalReason: Error | undefined;
 
   constructor(sendMessage: RpcSendCallback) {
     this.sendMessage = sendMessage;
@@ -63,7 +64,7 @@ export class MessageRpc {
 
   call(functionName: string, ...args: unknown[]): Promise<unknown> {
     if (this.disposed) {
-      return Promise.reject(new Error('RPC has been disposed.'));
+      return Promise.reject(this.disposalReason ?? new Error('RPC has been disposed.'));
     }
 
     const id = this.nextCallId + 1;
@@ -111,16 +112,17 @@ export class MessageRpc {
     this.maybeReady();
   }
 
-  dispose(): void {
+  dispose(reason: Error = new Error('RPC has been disposed.')): void {
     if (this.disposed) {
       return;
     }
 
     this.disposed = true;
+    this.disposalReason = reason;
     this.queuedCalls.length = 0;
     this.functions.clear();
     for (const pendingCall of this.pendingCalls.values()) {
-      pendingCall.reject(new Error('RPC has been disposed.'));
+      pendingCall.reject(reason);
     }
     this.pendingCalls.clear();
   }

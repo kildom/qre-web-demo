@@ -13,6 +13,10 @@ export const workerRpcSchemas = {
     args: z.tuple([z.string(), z.string()]),
     result: z.string(),
   },
+  run: {
+    args: z.tuple([z.string(), z.enum(['module', 'script'])]),
+    result: z.void(),
+  },
 } as const;
 
 export type WorkerRpcFunctionName = keyof typeof workerRpcSchemas;
