@@ -182,6 +182,32 @@ function compressStrings(values: readonly string[], field: 'code' | 'declaration
   return compressed;
 }
 
+export function formatTagSummary(entries: readonly VersionEntry[], data: ImportData): string {
+  const lines = ['Tag summary (code + declaration, UTF-8 sizes):'];
+  const orderedEntries = [...entries].sort(compareTagOrder);
+
+  for (const [index, entry] of orderedEntries.entries()) {
+    const compressedCode = data.code[index];
+    const compressedDeclaration = data.declaration[index];
+    if (compressedCode === undefined || compressedDeclaration === undefined) {
+      throw new Error(`Missing compressed data for ${entry.tag}`);
+    }
+
+    const importNames = Object.entries(data.imports)
+      .filter(([, codeIndex]) => codeIndex === index)
+      .map(([name]) => name)
+      .sort((left, right) => left.localeCompare(right));
+    const originalBytes = Buffer.byteLength(entry.code, 'utf8') + Buffer.byteLength(entry.declaration, 'utf8');
+    const compressedBytes = Buffer.byteLength(compressedCode, 'utf8') + Buffer.byteLength(compressedDeclaration, 'utf8');
+
+    lines.push(
+      `- ${entry.tag} | imports: ${importNames.join(', ')} | original: ${(originalBytes / 1024).toFixed(2)} KB | compressed: ${(compressedBytes / 1024).toFixed(2)} KB`,
+    );
+  }
+
+  return lines.join('\n');
+}
+
 interface RunOptions {
   capture?: boolean;
 }
@@ -326,8 +352,10 @@ async function main(): Promise<void> {
     }
 
     await mkdir(dirname(outputPath), { recursive: true });
-    await writeFile(outputPath, `${JSON.stringify(buildImportData(entries), null, 2)}\n`, 'utf8');
+    const importData = buildImportData(entries);
+    await writeFile(outputPath, `${JSON.stringify(importData, null, 2)}\n`, 'utf8');
     console.log(`Wrote ${entries.length} QRE versions to ${outputPath}`);
+    console.log(formatTagSummary(entries, importData));
   } finally {
     await rm(workDirectory, { recursive: true, force: true });
   }
