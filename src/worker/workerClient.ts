@@ -38,8 +38,7 @@ export function registerFunction(
   const schema = workerRpcSchemas[functionName];
   getRpc().registerFunction(functionName, async (...args: unknown[]) => {
     const parsedArguments = schema.args.parse(args);
-    const result = await callback(...parsedArguments);
-    return schema.result.parse(result);
+    return callback(...parsedArguments);
   });
 }
 
@@ -59,6 +58,6 @@ function getRpc(): MessageRpc {
 
   worker.addEventListener('message', (event: MessageEvent<unknown>) => rpc.message(event.data));
   workerRpc = rpc;
-  rpc.ready();
+  rpc.init([]);
   return rpc;
 }

@@ -11,30 +11,21 @@ const rpc = new MessageRpc(
     throw new Error(`Unknown RPC function requested from the worker: ${functionName}`);
   },
 );
-const expectedFunctions: readonly WorkerRpcFunctionName[] = ['compress', 'decompress'];
-const registeredFunctions = new Set<WorkerRpcFunctionName>();
-
-function markFunctionRegistered(functionName: WorkerRpcFunctionName): void {
-  registeredFunctions.add(functionName);
-  if (expectedFunctions.every((name) => registeredFunctions.has(name))) {
-    rpc.ready();
-  }
-}
-
-rpc.registerFunction('compress', async (...args: unknown[]) => {
-  const [value] = workerRpcSchemas.compress.args.parse(args);
-  return workerRpcSchemas.compress.result.parse(await compressString(value));
-});
-markFunctionRegistered('compress');
-
-rpc.registerFunction('decompress', async (...args: unknown[]) => {
-  const [value] = workerRpcSchemas.decompress.args.parse(args);
-  return workerRpcSchemas.decompress.result.parse(await decompressString(value));
-});
-markFunctionRegistered('decompress');
 
 self.addEventListener('message', (event) => {
   if (event instanceof MessageEvent) {
     rpc.message(event.data);
   }
+});
+
+rpc.init(['compress', 'decompress']);
+
+rpc.registerFunction('compress', async (...args: unknown[]) => {
+  const [value] = workerRpcSchemas.compress.args.parse(args);
+  return compressString(value);
+});
+
+rpc.registerFunction('decompress', async (...args: unknown[]) => {
+  const [value] = workerRpcSchemas.decompress.args.parse(args);
+  return decompressString(value);
 });

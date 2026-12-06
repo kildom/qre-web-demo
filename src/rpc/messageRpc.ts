@@ -19,6 +19,7 @@ export class MessageRpc {
   private readonly functions = new Map<string, RegisteredFunction>();
   private localReady = false;
   private remoteReady = false;
+  private expectedFunctions: ReadonlySet<string> | undefined;
 
   constructor(
     sendMessage: RpcSendCallback,
@@ -89,9 +90,27 @@ export class MessageRpc {
     this.functions.set(functionName, async (...args: unknown[]) => {
       return await Reflect.apply(callback, undefined, args);
     });
+    this.maybeReady();
   }
 
-  ready(): void {
+  init(expectedFunctions: readonly string[]): void {
+    if (this.expectedFunctions !== undefined) {
+      throw new Error('RPC has already been initialized.');
+    }
+    this.expectedFunctions = new Set(expectedFunctions);
+    this.maybeReady();
+  }
+
+  private maybeReady(): void {
+    if (
+      this.expectedFunctions !== undefined
+      && [...this.expectedFunctions].every((functionName) => this.functions.has(functionName))
+    ) {
+      this.ready();
+    }
+  }
+
+  private ready(): void {
     if (this.localReady) {
       return;
     }

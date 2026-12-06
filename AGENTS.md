@@ -45,7 +45,7 @@ Vite is configured to emit `frame.js` and `worker.js` as separate build outputs 
 
 - The message-based async RPC transport is `src/rpc/messageRpc.ts`; use it for worker and sandbox messaging. Its envelope is validated with Zod schemas in `src/rpc/messageRpcSchema.ts`.
 - Worker RPC arguments and results are declared in `src/worker/workerRpcSchema.ts`; TypeScript types are inferred from those Zod schemas.
-- The page-side worker client is `src/worker/workerClient.ts`; the worker registers compression functions in `worker.ts` and signals readiness after registration.
+- The page-side worker client is `src/worker/workerClient.ts`; endpoints call `MessageRpc.init` with expected registrations, and the class signals readiness when they are registered.
 - The editor preview provides worker-backed Compress/Decompress buttons and a compressed-text box.
 
 ## Tests and commands
