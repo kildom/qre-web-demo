@@ -4,17 +4,20 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const BASE64_CHUNK_SIZE = 0x6000;
 
+const dictVer2 = [
+  'JSON.stringify(.parse( RegExp(.input(.lastMatch(.lastParen(.leftContext(.rightContext(.compile(.exec(.test(.toString(.replace(.match(.matchAll(;',
+  '                                // `;', '', '    ', '', 'console.log(', '', 'const ', '', 'let undefined ', '', 'var ', '', 'if (', '', 'for (',
+  '', 'while (', '', 'switch (    case of in instanceof new true false do {', '    this. break;', ' return    } else {', '        } or {',
+  '        ) {', '        }', ');', '', '`;', '', "';", '', '";', '', '/* */', '', '// = + - * / || && += -= *= ++;', ' --;',
+  ' == === !== != >= <= < > ?? & | ~ ^ << >> >>> ... ', "import qre from 'qre';", '', 'import qre from "qre";', '',
+  ' = qre`.indices`.global`.ignoreCase`.legacy`.unicode`.sticky`.cache`optional begin-of-text; end-of-text; begin-of-line; end-of-line; word-boundary; repeat at-least-1 at-most-times -to- not new-line; line-feed; carriage-return; tabulation; null; space; any; digit; white-space; whitespace; word-character; line-terminator; prop< property< lookahead look-ahead lookbehind look-behind group "${}" \'${}\' ${ ',
+];
+
 // Keep the old worker's QRE dictionary so previously compressed strings remain readable.
 const compressionDictionaries: Record<2 | 3, Uint8Array> = {
-  2: encoder.encode(JSON.stringify([
-    'JSON.stringify(.parse( RegExp(.input(.lastMatch(.lastParen(.leftContext(.rightContext(.compile(.exec(.test(.toString(.replace(.match(.matchAll(;',
-    '                                // `;', '', '    ', '', 'console.log(', '', 'const ', '', 'let undefined ', '', 'var ', '', 'if (', '', 'for (',
-    '', 'while (', '', 'switch (    case of in instanceof new true false do {', '    this. break;', ' return    } else {', '        } or {',
-    '        ) {', '        }', ');', '', '`;', '', "';", '', '";', '', '/* */', '', '// = + - * / || && += -= *= ++;', ' --;',
-    ' == === !== != >= <= < > ?? & | ~ ^ << >> >>> ... ', "import qre from 'qre';", '', 'import qre from "qre";', '',
-    ' = qre`.indices`.global`.ignoreCase`.legacy`.unicode`.sticky`.cache`optional begin-of-text; end-of-text; begin-of-line; end-of-line; word-boundary; repeat at-least-1 at-most-times -to- not new-line; line-feed; carriage-return; tabulation; null; space; any; digit; white-space; whitespace; word-character; line-terminator; prop< property< lookahead look-ahead lookbehind look-behind group "${}" \'${}\' ${ ',
-  ].join('\n'))),
+  2: encoder.encode(JSON.stringify(dictVer2.join('\n'))),
   3: encoder.encode([
+    ...dictVer2,
     ' // = + - * / || && += -= *= ++;', ' == === !== != >= => <= < > ?? & | ~ ^ << >> >>> `{ ... " , ";', '', 'import qre from \'qre\';',
     '', '// Quick Regular Expression', '', 'import qre from "qre";', '.split(', '', ' = "Hello World!!!";', ' = qre.cached`', ' = qre.lazy`',
     ' = require(', '        const number = qre`', '            optional [];', '            } or {', '            }', '        `;',
