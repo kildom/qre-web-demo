@@ -113,7 +113,11 @@ vi.mock('./sharing/fileSharing.ts', () => ({
   update: fileSharing.update,
   share: fileSharing.share,
 }));
-vi.mock('./sandbox/SandboxOutput.tsx', () => ({ default: () => null }));
+vi.mock('./sandbox/SandboxOutput.tsx', () => ({
+  default: ({ code, enabled, fileId }: { code: string; enabled: boolean; fileId: string | number | null }) => (
+    <div data-testid="sandbox-output" data-enabled={enabled} data-file-id={fileId}>{code}</div>
+  ),
+}));
 vi.mock('./editor/editor.ts', () => ({
   initializeEditor: async (container: HTMLElement, onContentChange: (content: string) => void) => {
     editor.onContentChange = onContentChange;
@@ -368,6 +372,36 @@ describe('QRE playground', () => {
     const restoredEditor = await screen.findByLabelText('Code editor') as HTMLTextAreaElement;
     await waitFor(() => expect(restoredEditor.value).toBe('const first = true;'));
     expect(screen.getByRole('tab', { name: /First\.js/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps sandbox execution disabled until the selected file content is loaded', async () => {
+    storage.state.files = [
+      { id: 'file-1', name: 'First.js', order: 0 },
+      { id: 'file-2', name: 'Second.js', order: 1 },
+    ];
+    storage.state.contents.set('file-1', 'const first = true;');
+    storage.state.contents.set('file-2', 'const second = true;');
+    window.localStorage.setItem(ACTIVE_FILE_ID_KEY, JSON.stringify('file-1'));
+
+    let resolveSecondContent!: (content: string | undefined) => void;
+    const secondContent = new Promise<string | undefined>((resolve) => {
+      resolveSecondContent = resolve;
+    });
+    storage.getFileContent.mockImplementation(async (id) => (
+      id === 'file-2' ? secondContent : storage.state.contents.get(String(id))
+    ));
+
+    render(<App />);
+    const output = await screen.findByTestId('sandbox-output');
+    await waitFor(() => expect(output.dataset.enabled).toBe('true'));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Second\.js/ }));
+    expect(output.dataset.fileId).toBe('file-2');
+    expect(output.dataset.enabled).toBe('false');
+
+    resolveSecondContent('const second = true;');
+    await waitFor(() => expect(output.dataset.enabled).toBe('true'));
+    expect(output.textContent).toBe('const second = true;');
   });
 
   it('restores each tab view state and focuses the editor after switching tabs', async () => {

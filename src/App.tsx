@@ -65,6 +65,7 @@ interface TabDropTarget {
 export default function App() {
   const [files, setFiles] = useState<readonly FileInfo[]>([]);
   const [activeFileId, setActiveFileId] = useState<FileId | null>(null);
+  const [displayedFileId, setDisplayedFileId] = useState<FileId | null>(null);
   const [editorContent, setEditorContentState] = useState('');
   const [storageReady, setStorageReady] = useState(false);
   const [editorReady, setEditorReady] = useState(false);
@@ -120,6 +121,7 @@ export default function App() {
     const selectionVersion = ++selectionVersionRef.current;
     activeFileIdRef.current = id;
     setActiveFileId(id);
+    setDisplayedFileId(null);
     setRenamingFileId(null);
     try {
       await setWatchedFile(id);
@@ -128,6 +130,7 @@ export default function App() {
       setEditorContentState(content);
       await setEditorContent(content, 'javascript');
       displayedFileIdRef.current = id;
+      setDisplayedFileId(id);
       restoreEditorViewState(editorViewStatesRef.current.get(id));
       if (previousId !== null) focusEditor();
     } catch (error) {
@@ -571,7 +574,8 @@ export default function App() {
         <section className="output-panel" aria-label="Sandbox output">
           <SandboxOutput
             code={editorContent}
-            enabled={storageReady && editorReady}
+            enabled={storageReady && editorReady && activeFileId !== null && activeFileId === displayedFileId}
+            fileId={activeFileId}
             fileName={files.find((file) => file.id === activeFileId)?.name ?? INITIAL_FILE_NAME}
           />
         </section>

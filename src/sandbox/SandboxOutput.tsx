@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { FileId } from '../storage/fileStorage.ts';
 import { initializeSandbox, reloadSandbox, run, terminateSandbox } from './sandboxClient.ts';
 
 const RUN_DEBOUNCE_MS = 200;
@@ -7,21 +8,26 @@ const RUN_TIMEOUT_MS = 5_000;
 interface PendingCode {
   source: string;
   revision: number;
+  fileId: FileId;
+  fileName: string;
 }
 
 interface SandboxOutputProps {
   code: string;
   enabled: boolean;
+  fileId: FileId | null;
   fileName: string;
 }
 
-export default function SandboxOutput({ code, enabled, fileName }: SandboxOutputProps) {
+export default function SandboxOutput({ code, enabled, fileId, fileName }: SandboxOutputProps) {
   const frameHostRef = useRef<HTMLDivElement>(null);
   const latestCodeRef = useRef(code);
   const latestRevisionRef = useRef(0);
+  const latestFileIdRef = useRef(fileId);
   const enabledRef = useRef(enabled);
   const pendingCodeRef = useRef<PendingCode | null>(null);
   const sandboxTerminatedRef = useRef(false);
+  const sandboxFileIdRef = useRef<FileId | null>(null);
   const isRunningRef = useRef(false);
   const isMountedRef = useRef(false);
   const processPendingRef = useRef<() => void>(() => {});
@@ -31,8 +37,9 @@ export default function SandboxOutput({ code, enabled, fileName }: SandboxOutput
   useLayoutEffect(() => {
     if (latestCodeRef.current !== code) latestRevisionRef.current++;
     latestCodeRef.current = code;
+    latestFileIdRef.current = fileId;
     enabledRef.current = enabled;
-  }, [code, enabled]);
+  }, [code, enabled, fileId]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -62,27 +69,51 @@ export default function SandboxOutput({ code, enabled, fileName }: SandboxOutput
     };
   }, []);
 
-  const execute = async (source: string, revision: number): Promise<void> => {
+  const reloadSandboxAndResetFile = async (): Promise<void> => {
+    sandboxTerminatedRef.current = true;
+    sandboxFileIdRef.current = null;
+    await reloadSandbox();
+    sandboxTerminatedRef.current = false;
+  };
+
+  const execute = async (
+    source: string,
+    revision: number,
+    runFileId: FileId,
+    runFileName: string,
+  ): Promise<void> => {
     let timeoutId: number | undefined;
     let recoveryFailed = false;
     try {
       if (sandboxTerminatedRef.current) {
-        await reloadSandbox();
-        sandboxTerminatedRef.current = false;
+        await reloadSandboxAndResetFile();
       }
-      if (!enabledRef.current || revision !== latestRevisionRef.current) return;
+      if (
+        !enabledRef.current
+        || revision !== latestRevisionRef.current
+        || runFileId !== latestFileIdRef.current
+      ) return;
+
+      if (sandboxFileIdRef.current !== null && sandboxFileIdRef.current !== runFileId) {
+        await reloadSandboxAndResetFile();
+      }
+      if (
+        !enabledRef.current
+        || revision !== latestRevisionRef.current
+        || runFileId !== latestFileIdRef.current
+      ) return;
 
       const timeout = new Promise<'timeout'>((resolve) => {
         timeoutId = window.setTimeout(() => resolve('timeout'), RUN_TIMEOUT_MS);
       });
-      const result = await Promise.race([run(source, fileName).then(() => 'complete' as const), timeout]);
+      sandboxFileIdRef.current = runFileId;
+      const result = await Promise.race([run(source, runFileName).then(() => 'complete' as const), timeout]);
 
       if (result === 'timeout') {
         const newCodeWaiting = enabledRef.current
           && (latestRevisionRef.current !== revision || pendingCodeRef.current !== null);
         if (newCodeWaiting) {
-          await reloadSandbox();
-          sandboxTerminatedRef.current = false;
+          await reloadSandboxAndResetFile();
         } else {
           await terminateSandbox();
           sandboxTerminatedRef.current = true;
@@ -106,24 +137,25 @@ export default function SandboxOutput({ code, enabled, fileName }: SandboxOutput
     pendingCodeRef.current = null;
     if (
       !enabledRef.current
+      || pendingCode.fileId !== latestFileIdRef.current
       || pendingCode.revision !== latestRevisionRef.current
       || pendingCode.source !== latestCodeRef.current
     ) return;
     isRunningRef.current = true;
-    void execute(pendingCode.source, pendingCode.revision);
+    void execute(pendingCode.source, pendingCode.revision, pendingCode.fileId, pendingCode.fileName);
   };
 
   useEffect(() => {
-    if (!ready || !enabled) return;
+    if (!ready || !enabled || fileId === null) return;
     const timeout = window.setTimeout(() => {
-      pendingCodeRef.current = { source: code, revision: latestRevisionRef.current };
+      pendingCodeRef.current = { source: code, revision: latestRevisionRef.current, fileId, fileName };
       processPendingRef.current();
     }, RUN_DEBOUNCE_MS);
     return () => {
       window.clearTimeout(timeout);
       pendingCodeRef.current = null;
     };
-  }, [code, enabled, fileName, ready]);
+  }, [code, enabled, fileId, fileName, ready]);
 
   return (
     <div className="sandbox-output-host">
