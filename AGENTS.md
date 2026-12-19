@@ -38,6 +38,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - `src/editor/editor.ts` owns a singleton standalone Monaco editor for the page.
 - Its asynchronous API initializes with an element and content-change callback, and sets content with a language parameter. JavaScript is currently the only supported language; other values log an error and fall back to JavaScript.
 - The playground keeps Monaco in the `vs-dark` theme and persists edits through `fileStorage.ts`.
+- `src/editor/qreLanguage.ts` registers a standalone Monaco semantic-token provider for JavaScript and TypeScript; it highlights QRE 0.3.0 beta tagged templates (`qre`, `qre.cached`, and `qre.lazy`), directives, and pattern tokens. The editor imports Monaco's semantic-token rendering contributions and enables `semanticHighlighting.enabled` because standalone Monaco themes disable semantic highlighting by default. The provider uses the current `monaco-editor/editor/editor.api.js` namespace and is disposed through its returned registration handle.
 - Vite bundles Monaco's editor worker and TypeScript language worker; the latter provides the JavaScript language service.
 
 ## Compression

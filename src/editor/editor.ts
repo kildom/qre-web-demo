@@ -1,8 +1,11 @@
 import * as monaco from 'monaco-editor/editor/editor.api.js';
 import 'monaco-editor/language/typescript/monaco.contribution.js';
 import 'monaco-editor/languages/definitions/javascript/register.js';
+import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens.js';
+import 'monaco-editor/editor/contrib/semanticTokens/browser/viewportSemanticTokens.js';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import TypeScriptWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
+import { setupQreSyntax } from './qreLanguage.ts';
 
 export type EditorLanguage = 'javascript' | 'typescript';
 export type EditorContentChangeCallback = (content: string) => void;
@@ -20,12 +23,14 @@ globalThis.MonacoEnvironment = {
 let editor: monaco.editor.IStandaloneCodeEditor | undefined;
 let contentChangeCallback: EditorContentChangeCallback | undefined;
 let editorLanguage: EditorLanguage = 'javascript';
+let qreSyntaxRegistration: { dispose(): void } | undefined;
 
 export async function initializeEditor(
   container: HTMLElement,
   onContentChange: EditorContentChangeCallback,
 ): Promise<void> {
   contentChangeCallback = onContentChange;
+  qreSyntaxRegistration ??= setupQreSyntax(monaco);
 
   if (editor) {
     const editorNode = editor.getDomNode();
@@ -40,6 +45,7 @@ export async function initializeEditor(
     value: '',
     language: 'javascript',
     theme: 'vs-dark',
+    'semanticHighlighting.enabled': true,
     ariaLabel: 'Code editor',
     automaticLayout: true,
   });

@@ -5,11 +5,16 @@ const monacoMock = vi.hoisted(() => ({
     create: vi.fn(),
     setModelLanguage: vi.fn(),
   },
+  languages: {
+    registerDocumentSemanticTokensProvider: vi.fn(() => ({ dispose: vi.fn() })),
+  },
 }));
 
 vi.mock('monaco-editor/editor/editor.api.js', () => monacoMock);
 vi.mock('monaco-editor/language/typescript/monaco.contribution.js', () => ({}));
 vi.mock('monaco-editor/languages/definitions/javascript/register.js', () => ({}));
+vi.mock('monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens.js', () => ({}));
+vi.mock('monaco-editor/editor/contrib/semanticTokens/browser/viewportSemanticTokens.js', () => ({}));
 vi.mock('monaco-editor/editor/editor.worker.js?worker', () => ({
   default: class EditorWorker {},
 }));
@@ -23,6 +28,8 @@ describe('editor module', () => {
   beforeEach(() => {
     monacoMock.editor.create.mockReset();
     monacoMock.editor.setModelLanguage.mockReset();
+    monacoMock.languages.registerDocumentSemanticTokensProvider.mockReset();
+    monacoMock.languages.registerDocumentSemanticTokensProvider.mockReturnValue({ dispose: vi.fn() });
   });
 
   it('uses one Monaco editor and falls back to JavaScript for unsupported languages', async () => {
@@ -53,12 +60,23 @@ describe('editor module', () => {
     const firstChanges: string[] = [];
     await initializeEditor(firstContainer, (content) => firstChanges.push(content));
 
+    expect(monacoMock.languages.registerDocumentSemanticTokensProvider).toHaveBeenCalledTimes(2);
+    expect(monacoMock.languages.registerDocumentSemanticTokensProvider).toHaveBeenNthCalledWith(
+      1,
+      'javascript',
+      expect.objectContaining({
+        getLegend: expect.any(Function),
+        provideDocumentSemanticTokens: expect.any(Function),
+      }),
+    );
+
     expect(monacoMock.editor.create).toHaveBeenCalledWith(
       firstContainer,
       expect.objectContaining({
         language: 'javascript',
         ariaLabel: 'Code editor',
         automaticLayout: true,
+        'semanticHighlighting.enabled': true,
       }),
     );
     await setEditorContent('const example = 1;', 'javascript');
