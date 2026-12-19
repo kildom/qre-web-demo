@@ -109,7 +109,7 @@ describe('QRE runner', () => {
   it('uses the comment version for an unversioned import and reuses its URL', async () => {
     const qreSource = 'export default { version: "0.3.0-beta" };';
     const qreUrl = toDataUrl(qreSource);
-    const runSource = `/* ver 0.3.0-beta */\nlet console = globalThis.__QRE_FAKE_CONSOLE__;\n import qre from ${JSON.stringify(qreUrl)};\nglobalThis.__qreModuleVersion = qre.version;`;
+    const runSource = `let console = globalThis.__QRE_FAKE_CONSOLE__;/* ver 0.3.0-beta */ import qre from ${JSON.stringify(qreUrl)};\nglobalThis.__qreModuleVersion = qre.version;`;
     const runUrl = toDataUrl(runSource);
     const createObjectUrl = vi.fn((blob: Blob | MediaSource) => {
       if (!(blob instanceof Blob)) throw new Error('Expected Blob URLs for runner resources.');
@@ -128,6 +128,7 @@ describe('QRE runner', () => {
     expect(getSource).toHaveBeenCalledWith('qre@v0.3.0-beta');
     expect(await readBlobText(createdBlobs[1]!)).toBe(runSource);
     expect(await readBlobText(createdBlobs[2]!)).toBe(runSource);
+    expect(runSource.split('\n')).toHaveLength(code.split('\n').length);
     expect(Reflect.get(globalThis, '__qreModuleVersion')).toBe('0.3.0-beta');
     expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
   });
@@ -149,8 +150,8 @@ describe('QRE runner', () => {
 
   it('serializes module runs so each execution keeps its own fake console', async () => {
     const qreUrl = toDataUrl('export default { version: "0.2.4" };');
-    const runSource1 = `let console = globalThis.__QRE_FAKE_CONSOLE__;\nimport qre from ${JSON.stringify(qreUrl)}; console.log("first");`;
-    const runSource2 = `let console = globalThis.__QRE_FAKE_CONSOLE__;\nimport qre from ${JSON.stringify(qreUrl)}; console.log("second");`;
+    const runSource1 = `let console = globalThis.__QRE_FAKE_CONSOLE__;import qre from ${JSON.stringify(qreUrl)}; console.log("first");`;
+    const runSource2 = `let console = globalThis.__QRE_FAKE_CONSOLE__;import qre from ${JSON.stringify(qreUrl)}; console.log("second");`;
     const runUrl1 = toDataUrl(runSource1);
     const runUrl2 = toDataUrl(runSource2);
     let createCount = 0;

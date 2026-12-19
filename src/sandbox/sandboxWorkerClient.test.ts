@@ -11,6 +11,7 @@ describe('sandbox worker client bootstrap', () => {
   let createObjectURLDescriptor: PropertyDescriptor | undefined;
   let revokeObjectURLDescriptor: PropertyDescriptor | undefined;
   let revokeObjectURL: ReturnType<typeof vi.fn>;
+  let createdBlobs: Blob[];
 
   class MockWorker extends EventTarget {
     readonly url: string;
@@ -42,6 +43,7 @@ describe('sandbox worker client bootstrap', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.resetModules();
+    Reflect.deleteProperty(globalThis, '__QRE_RUN_AS_SCRIPT__');
     restoreProperty(URL, 'createObjectURL', createObjectURLDescriptor);
     restoreProperty(URL, 'revokeObjectURL', revokeObjectURLDescriptor);
   });
@@ -90,14 +92,49 @@ describe('sandbox worker client bootstrap', () => {
     expect(sandboxOutput.showHTML).toHaveBeenCalledWith('<div>hello</div>');
   });
 
+  it('preserves script line numbers in the worker execution wrapper', async () => {
+    await setup();
+    const { run } = await import('./sandboxWorkerClient.ts');
+    const pendingRun = run('');
+    const worker = getCreatedWorker();
+    worker.dispatchEvent(new MessageEvent('message', {
+      data: { protocol: 'qre-rpc', type: 'init' },
+    }));
+    await pendingRun;
+
+    const wrapper = await readBlobText(createdBlobs[0]!);
+    const assignmentStart = wrapper.indexOf('globalThis.__QRE_RUN_AS_SCRIPT__ = ');
+    const assignmentEnd = wrapper.indexOf('\n      let blobUrl', assignmentStart);
+    if (assignmentStart < 0 || assignmentEnd < 0) throw new Error('Script runner was not embedded in the worker.');
+    const assignment = wrapper.slice(assignmentStart, assignmentEnd).trim();
+    const runAsScript = new Function(`${assignment}; return globalThis.__QRE_RUN_AS_SCRIPT__;`)() as (
+      code: string,
+      args: Record<string, unknown>,
+    ) => unknown;
+    let error: unknown;
+    try {
+      runAsScript('/* first line */\n\nthrow new Error("worker script line check");', {});
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).stack).toMatch(/<anonymous>:3:\d+/);
+  });
+
   async function setup(): Promise<void> {
     createdWorker = undefined;
+    createdBlobs = [];
     createObjectURLDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
     revokeObjectURLDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
     let nextObjectUrl = 0;
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
-      value: vi.fn(() => `blob:test/${++nextObjectUrl}`),
+      value: vi.fn((blob: Blob | MediaSource) => {
+        if (!(blob instanceof Blob)) throw new Error('Expected Blob URLs for worker resources.');
+        createdBlobs.push(blob);
+        return `blob:test/${++nextObjectUrl}`;
+      }),
     });
     revokeObjectURL = vi.fn();
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
@@ -121,6 +158,15 @@ function isRpcCall(message: unknown): message is { id: number; type: 'call' } {
     && 'id' in message
     && typeof message.id === 'number'
   );
+}
+
+async function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => resolve(String(reader.result)));
+    reader.addEventListener('error', () => reject(reader.error));
+    reader.readAsText(blob);
+  });
 }
 
 function restoreProperty(target: object, property: PropertyKey, descriptor: PropertyDescriptor | undefined): void {

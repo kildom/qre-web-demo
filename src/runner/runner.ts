@@ -34,9 +34,7 @@ export async function run(code: string): Promise<void> {
   }
 
   const importMatch = importFromRegExp.exec(code);
-  const versionComment = getVersionComment(code);
-  const version = versionComment?.version;
-  console.log(importMatch, version);
+  const version = getVersionComment(code);
   if (importMatch) {
     const importedModuleName = importMatch[2];
     if (!importedModuleName) throw new Error('Could not determine the imported QRE module.');
@@ -47,7 +45,7 @@ export async function run(code: string): Promise<void> {
     const fakeConsole = createConsoleWrapper(showHTML);
     await runModuleWithConsole(
       fakeConsole,
-      () => runModule(code, importMatch, importedModuleName, moduleName, versionComment?.end ?? 0),
+      () => runModule(code, importMatch, importedModuleName, moduleName),
     );
     return;
   }
@@ -88,7 +86,6 @@ async function runModule(
   match: RegExpExecArray,
   importedModuleName: string,
   sourceModuleName: string,
-  versionCommentEnd: number,
 ): Promise<void> {
   const moduleSource = getSource(sourceModuleName);
   if (moduleSource === undefined) {
@@ -101,14 +98,11 @@ async function runModule(
     moduleUrlCache.set(moduleSource, moduleUrl);
   }
 
-  const matchStart = match.index + match[0].indexOf(importedModuleName);
-  const codeWithConsole = code.slice(0, versionCommentEnd)
-    + '\nlet console = globalThis.__QRE_FAKE_CONSOLE__;\n'
-    + code.slice(versionCommentEnd);
-  const importStart = matchStart + '\nlet console = globalThis.__QRE_FAKE_CONSOLE__;\n'.length;
-  const rewrittenCode = codeWithConsole.slice(0, importStart)
+  const importStart = match.index + match[0].indexOf(importedModuleName);
+  const rewrittenCode = 'let console = globalThis.__QRE_FAKE_CONSOLE__;'
+    + code.slice(0, importStart)
     + moduleUrl
-    + codeWithConsole.slice(importStart + importedModuleName.length);
+    + code.slice(importStart + importedModuleName.length);
   const runUrl = URL.createObjectURL(new Blob([rewrittenCode], { type: 'text/javascript' }));
   try {
     await import(runUrl);
@@ -130,7 +124,7 @@ function validateModuleVersion(moduleName: string, version: string | undefined):
   }
 }
 
-function getVersionComment(code: string): { version: string; end: number } | undefined {
+function getVersionComment(code: string): string | undefined {
   const commentMatch = /^\s*(\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)/.exec(code);
   const comment = commentMatch?.[1];
   if (!commentMatch || comment === undefined) return undefined;
@@ -142,7 +136,7 @@ function getVersionComment(code: string): { version: string; end: number } | und
   if (version === undefined) {
     throw new Error('The QRE version comment does not contain a supported version.');
   }
-  return { version: version.replace(/^v/i, ''), end: commentMatch[0].length };
+  return version.replace(/^v/i, '');
 }
 
 function getModuleNameForVersion(version: string, preferredModule?: string): string {

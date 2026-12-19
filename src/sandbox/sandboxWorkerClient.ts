@@ -17,8 +17,9 @@ function createWorkerFromString(sourceCode: string): string {
   const classicWrapper = `
     (function() {
       globalThis.__QRE_RUN_AS_SCRIPT__ = function(code, args) {
-        let f = new Function(...Object.keys(args), code);
-        return f(...Object.values(args));
+        const functionSource = '(function(' + Object.keys(args).join(',') + '){' + code + '\\n})';
+        const script = (0, eval)(functionSource);
+        return script(...Object.values(args));
       };
       let blobUrl = URL.createObjectURL(new Blob([${JSON.stringify(sourceCode)}], { type: 'text/javascript' }));
       import(blobUrl)

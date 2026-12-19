@@ -74,7 +74,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - The module is a singleton: it creates and retains one frame blob URL, exposes `initializeSandbox()`, `reloadSandbox()`, and the `run(code)` RPC function.
 - The sandbox worker client creates and retains one bootstrap blob URL for the lifetime of the frame.
 - Reload navigates the current iframe to an empty blob, removes it, and creates a fresh iframe using the original blob URL and a new `MessageRpc` instance.
-- The sandbox worker executes user code and forwards console output and runtime errors to the frame for display.
+- The sandbox worker executes user code without adding source lines, preserving user-code error line numbers, and forwards console output and runtime errors to the frame for display.
 - `src/sandbox/sandboxOutput.ts` appends console and error HTML to the frame, clears previous run output, and scrolls to the newest output. `src/sandbox/sandbox.css` gives the output a dark theme.
 - Vite serves and builds the complete frame document for both development and production.
 - `src/sandbox/SandboxOutput.tsx` initializes the iframe and runs the active file after edits. `src/sandbox/SandboxExperiment.tsx` remains a separate Reload-button experiment.
