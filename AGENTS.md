@@ -96,6 +96,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - `npm run typecheck` checks TypeScript types.
 - `npm run build` type-checks and creates the production build.
 - `npm test` runs the unit tests.
+- The GitHub Pages workflow runs `npm run qre-update`, typechecking, and tests before the production build, then publishes `dist`. Its Vite base path comes from the Pages configuration so project and custom-domain sites work.
 
 ## Maintaining this guide
 

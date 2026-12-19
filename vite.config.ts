@@ -13,6 +13,7 @@ const virtualConsoleBrowserRuntime = resolve(
 const minify = true;
 
 export default defineConfig({
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [react(), sandboxFramePlugin()],
   build: {
     rollupOptions: {

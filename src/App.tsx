@@ -583,7 +583,7 @@ async function findFileWithNameAndContent(
 }
 
 async function loadSamples(): Promise<SampleScript[]> {
-  const response = await fetch('/samples.html');
+  const response = await fetch(new URL('samples.html', window.document.baseURI));
   if (!response.ok) {
     throw new Error(`Request failed with status ${response.status}.`);
   }
