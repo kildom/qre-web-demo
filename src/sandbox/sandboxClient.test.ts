@@ -76,8 +76,8 @@ describe('sandbox iframe lifecycle', () => {
     expect(await readBlobText(createdBlobs[0]!)).toContain('console.log(`$`, "$&", "$`");');
     expect(await readBlobText(createdBlobs[0]!)).toContain('.frame-style { color: blue; }');
 
-    await run('const value = 1;');
-    expect(runRpcSpy).toHaveBeenCalledWith('run', 'const value = 1;');
+    await run('const value = 1;', 'value.js');
+    expect(runRpcSpy).toHaveBeenCalledWith('run', 'const value = 1;', 'value.js');
     await terminateSandbox();
     expect(runRpcSpy).toHaveBeenCalledWith('terminate');
     await waitFor(() => expect(initializeRpcSpy).toHaveBeenCalledTimes(1));

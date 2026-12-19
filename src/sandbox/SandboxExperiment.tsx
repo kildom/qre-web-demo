@@ -20,7 +20,7 @@ export default function SandboxExperiment() {
       .then(async () => {
         if (!active) return;
         setReady(true);
-        await run("import qre from 'qre@beta'; globalThis.console.log('start', typeof console); console.log('This is test!'); console.log(qre); console.log(qre`@ignore-case; 'Hello World!'`)");
+        await run("import qre from 'qre@beta'; globalThis.console.log('start', typeof console); console.log('This is test!'); console.log(qre); console.log(qre`@ignore-case; 'Hello World!'`)", '[internal]/SandboxExperiment.js');
         console.log("aaa");
       })
       .catch((initializationError: unknown) => {

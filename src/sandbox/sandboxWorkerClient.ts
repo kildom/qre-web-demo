@@ -1,4 +1,5 @@
 import { MessageRpc } from '../rpc/messageRpc.ts';
+import { registerBlobUrlFileName } from '../runner/blobUrlFileName.ts';
 import { clearOutput, showHTML } from './sandboxOutput.ts';
 import { sandboxWorkerClientRpcSchemas, sandboxWorkerRpcSchemas } from './sandboxWorkerRpcSchema.ts';
 
@@ -9,11 +10,11 @@ let worker: Worker | undefined;
 let bootstrapWorkerUrl: string | undefined;
 let workerTerminated = false;
 
-export async function run(code: string): Promise<void> {
+export async function run(code: string, fileName: string): Promise<void> {
   if (workerTerminated) {
     throw new Error('Sandbox worker was terminated; reload the sandbox before running code.');
   }
-  const args = sandboxWorkerRpcSchemas.run.args.parse([code]);
+  const args = sandboxWorkerRpcSchemas.run.args.parse([code, fileName]);
   const result = await getRpc().call('run', ...args);
   sandboxWorkerRpcSchemas.run.result.parse(result);
 }
@@ -37,12 +38,15 @@ function createWorkerFromString(sourceCode: string): string {
         return script(...Object.values(args));
       };
       let blobUrl = URL.createObjectURL(new Blob([${JSON.stringify(sourceCode)}], { type: 'text/javascript' }));
+      globalThis.__QRE_WORKER_SOURCE_URL__ = blobUrl;
       import(blobUrl)
         .catch((error) => { console.error('Failed to initialize the sandbox worker.', error); })
         .finally(() => { URL.revokeObjectURL(blobUrl); });
     })();
   `;
-  return URL.createObjectURL(new Blob([classicWrapper], { type: 'text/javascript' }));
+  const bootstrapUrl = URL.createObjectURL(new Blob([classicWrapper], { type: 'text/javascript' }));
+  registerBlobUrlFileName(bootstrapUrl, '[internal]/sandboxWorker-bootstrap.js');
+  return bootstrapUrl;
 }
 
 function getRpc(): MessageRpc {

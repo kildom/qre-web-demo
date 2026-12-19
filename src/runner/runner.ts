@@ -1,5 +1,6 @@
 import { getBrowserSource, getNames, getSource } from '../qre/qreSources.ts';
 import { clearOutput, showHTML } from '../sandbox/sandboxWorkerServer.ts';
+import { registerBlobUrlFileName } from './blobUrlFileName.ts';
 import { createConsoleWrapper, renderErrorHTML, type FakeConsole } from './consoleWrapper.ts';
 
 declare global {
@@ -8,6 +9,7 @@ declare global {
     args: Record<string, unknown>,
   ) => unknown;
   var __QRE_FAKE_CONSOLE__: FakeConsole;
+  var __QRE_WORKER_SOURCE_URL__: string | undefined;
 }
 
 const moduleNames = getNames();
@@ -28,9 +30,12 @@ const moduleUrlCache = new Map<string, string>();
 const qreCache = new Map<string, unknown>();
 let moduleExecutionQueue: Promise<void> = Promise.resolve();
 
-export async function run(code: string): Promise<void> {
+export async function run(code: string, fileName: string): Promise<void> {
   if (typeof globalThis.__QRE_RUN_AS_SCRIPT__ !== 'function') {
     throw new Error('Cannot execute code outside sandbox worker!');
+  }
+  if (globalThis.__QRE_WORKER_SOURCE_URL__) {
+    registerBlobUrlFileName(globalThis.__QRE_WORKER_SOURCE_URL__, '[internal]/sandboxWorker.js');
   }
 
   const importMatch = importFromRegExp.exec(code);
@@ -45,7 +50,7 @@ export async function run(code: string): Promise<void> {
     const fakeConsole = createConsoleWrapper(showHTML, clearOutput);
     await runModuleWithConsole(
       fakeConsole,
-      () => runModule(code, importMatch, importedModuleName, moduleName),
+      () => runModule(code, fileName, importMatch, importedModuleName, moduleName),
     );
     return;
   }
@@ -83,6 +88,7 @@ function runModuleWithConsole(fakeConsole: FakeConsole, execute: () => Promise<v
 
 async function runModule(
   code: string,
+  fileName: string,
   match: RegExpExecArray,
   importedModuleName: string,
   sourceModuleName: string,
@@ -97,6 +103,7 @@ async function runModule(
     moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: 'text/javascript' }));
     moduleUrlCache.set(moduleSource, moduleUrl);
   }
+  registerBlobUrlFileName(moduleUrl, `[internal]/qre/${sourceModuleName}.js`);
 
   const importStart = match.index + match[0].indexOf(importedModuleName);
   const rewrittenCode = 'let console = globalThis.__QRE_FAKE_CONSOLE__;'
@@ -104,6 +111,7 @@ async function runModule(
     + moduleUrl
     + code.slice(importStart + importedModuleName.length);
   const runUrl = URL.createObjectURL(new Blob([rewrittenCode], { type: 'text/javascript' }));
+  registerBlobUrlFileName(runUrl, fileName);
   try {
     await import(runUrl);
   } catch (error) {

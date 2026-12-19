@@ -6,7 +6,7 @@ const sandbox = vi.hoisted(() => ({
   initializeSandbox: vi.fn(async () => {}),
   reloadSandbox: vi.fn(async () => {}),
   terminateSandbox: vi.fn(async () => {}),
-  run: vi.fn(async (_code: string) => {}),
+  run: vi.fn(async (_code: string, _fileName: string) => {}),
 }));
 
 vi.mock('./sandboxClient.ts', () => sandbox);
@@ -19,16 +19,18 @@ afterEach(() => {
 
 describe('SandboxOutput', () => {
   it('initializes the iframe and runs enabled source after a short debounce', async () => {
-    const { rerender } = render(<SandboxOutput code="const first = true;" enabled />);
+    const { rerender } = render(<SandboxOutput code="const first = true;" enabled fileName="first.js" />);
 
-    await waitFor(() => expect(sandbox.run).toHaveBeenCalledWith('const first = true;'));
-    rerender(<SandboxOutput code="const second = true;" enabled />);
-    await waitFor(() => expect(sandbox.run).toHaveBeenLastCalledWith('const second = true;'));
+    await waitFor(() => expect(sandbox.run).toHaveBeenCalledWith('const first = true;', 'first.js'));
+    rerender(<SandboxOutput code="const second = true;" enabled fileName="second.js" />);
+    await waitFor(() => expect(sandbox.run).toHaveBeenLastCalledWith('const second = true;', 'second.js'));
+    rerender(<SandboxOutput code="const second = true;" enabled fileName="renamed.js" />);
+    await waitFor(() => expect(sandbox.run).toHaveBeenLastCalledWith('const second = true;', 'renamed.js'));
     expect(sandbox.initializeSandbox).toHaveBeenCalledOnce();
   });
 
   it('does not run code until the file is ready', async () => {
-    render(<SandboxOutput code="const value = 1;" enabled={false} />);
+    render(<SandboxOutput code="const value = 1;" enabled={false} fileName="value.js" />);
     await waitFor(() => expect(sandbox.initializeSandbox).toHaveBeenCalledOnce());
     expect(sandbox.run).not.toHaveBeenCalled();
   });
@@ -43,24 +45,24 @@ describe('SandboxOutput', () => {
       .mockImplementationOnce(() => new Promise<void>(() => {}))
       .mockImplementationOnce(() => latestRun);
 
-    const { rerender } = render(<SandboxOutput code="first version" enabled />);
+    const { rerender } = render(<SandboxOutput code="first version" enabled fileName="first.js" />);
     await act(async () => {
       await Promise.resolve();
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    expect(sandbox.run).toHaveBeenCalledExactlyOnceWith('first version');
+    expect(sandbox.run).toHaveBeenCalledExactlyOnceWith('first version', 'first.js');
 
-    rerender(<SandboxOutput code="intermediate version" enabled />);
+    rerender(<SandboxOutput code="intermediate version" enabled fileName="intermediate.js" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(150);
     });
-    rerender(<SandboxOutput code="latest version" enabled />);
+    rerender(<SandboxOutput code="latest version" enabled fileName="latest.js" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    expect(sandbox.run).toHaveBeenCalledExactlyOnceWith('first version');
+    expect(sandbox.run).toHaveBeenCalledExactlyOnceWith('first version', 'first.js');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4_649);
@@ -72,7 +74,7 @@ describe('SandboxOutput', () => {
 
     expect(sandbox.reloadSandbox).toHaveBeenCalledOnce();
     expect(sandbox.terminateSandbox).not.toHaveBeenCalled();
-    expect(sandbox.run).toHaveBeenNthCalledWith(2, 'latest version');
+    expect(sandbox.run).toHaveBeenNthCalledWith(2, 'latest version', 'latest.js');
     expect(sandbox.run).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[role="alert"]')).toBeNull();
 
@@ -87,7 +89,7 @@ describe('SandboxOutput', () => {
     vi.useFakeTimers();
     sandbox.run.mockImplementationOnce(() => new Promise<void>(() => {}));
 
-    const { rerender } = render(<SandboxOutput code="stuck version" enabled />);
+    const { rerender } = render(<SandboxOutput code="stuck version" enabled fileName="stuck.js" />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -102,13 +104,13 @@ describe('SandboxOutput', () => {
     expect(sandbox.reloadSandbox).not.toHaveBeenCalled();
     expect(sandbox.run).toHaveBeenCalledOnce();
 
-    rerender(<SandboxOutput code="later version" enabled />);
+    rerender(<SandboxOutput code="later version" enabled fileName="later.js" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
 
     expect(sandbox.reloadSandbox).toHaveBeenCalledOnce();
-    expect(sandbox.run).toHaveBeenNthCalledWith(2, 'later version');
+    expect(sandbox.run).toHaveBeenNthCalledWith(2, 'later version', 'later.js');
     expect(sandbox.reloadSandbox.mock.invocationCallOrder[0]).toBeLessThan(
       sandbox.run.mock.invocationCallOrder[1]!,
     );

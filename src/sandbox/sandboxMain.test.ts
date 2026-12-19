@@ -4,7 +4,7 @@ const frame = vi.hoisted(() => ({
   clearOutput: vi.fn(),
   expectedFunctions: [] as string[],
   handlers: {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-  run: vi.fn(async (_code: string) => {}),
+  run: vi.fn(async (_code: string, _fileName: string) => {}),
   setStatus: vi.fn(),
   showHTML: vi.fn(async (_html: string) => {}),
   terminateWorker: vi.fn(),
@@ -51,9 +51,9 @@ describe('sandbox frame RPC', () => {
     await import('./sandboxMain.ts');
 
     expect(frame.expectedFunctions).toEqual(['run', 'terminate']);
-    await getFrameHandler('run')('console.log("hello");');
+    await getFrameHandler('run')('console.log("hello");', 'hello.js');
     expect(frame.clearOutput).toHaveBeenCalledOnce();
-    expect(frame.run).toHaveBeenCalledWith('console.log("hello");');
+    expect(frame.run).toHaveBeenCalledWith('console.log("hello");', 'hello.js');
     expect(frame.setStatus).toHaveBeenNthCalledWith(1, { state: 'running' });
     expect(frame.setStatus).toHaveBeenNthCalledWith(2, expect.objectContaining({
       state: 'done',

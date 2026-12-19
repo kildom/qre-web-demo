@@ -17,6 +17,7 @@ describe('sandbox worker client bootstrap', () => {
   class MockWorker extends EventTarget {
     readonly url: string;
     readonly options: WorkerOptions;
+    readonly messages: unknown[] = [];
     terminated = false;
 
     constructor(url: string, options: WorkerOptions) {
@@ -27,6 +28,7 @@ describe('sandbox worker client bootstrap', () => {
     }
 
     postMessage(message: unknown): void {
+      this.messages.push(message);
       if (!isRpcCall(message)) return;
       queueMicrotask(() => {
         this.dispatchEvent(new MessageEvent('message', {
@@ -57,7 +59,7 @@ describe('sandbox worker client bootstrap', () => {
   it('creates one persistent URL for the standalone classic worker', async () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
-    const result = run('export const value = 1;');
+    const result = run('export const value = 1;', 'example.js');
     const worker = getCreatedWorker();
 
     expect(worker.options.type).toBe('classic');
@@ -68,7 +70,11 @@ describe('sandbox worker client bootstrap', () => {
     }));
 
     await expect(result).resolves.toBeUndefined();
-    await expect(run('const nextRun = true;')).resolves.toBeUndefined();
+    expect(worker.messages).toContainEqual(expect.objectContaining({
+      functionName: 'run',
+      args: ['export const value = 1;', 'example.js'],
+    }));
+    await expect(run('const nextRun = true;', 'next.js')).resolves.toBeUndefined();
     expect(getCreatedWorker()).toBe(worker);
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
@@ -78,7 +84,7 @@ describe('sandbox worker client bootstrap', () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
     sandboxOutput.showHTML.mockClear();
-    const result = run('console.log("hello");');
+    const result = run('console.log("hello");', 'hello.js');
     const worker = getCreatedWorker();
 
     worker.dispatchEvent(new MessageEvent('message', {
@@ -101,7 +107,7 @@ describe('sandbox worker client bootstrap', () => {
   it('calls sandboxOutput.clearOutput for virtual console clear events', async () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
-    const result = run('console.clear();');
+    const result = run('console.clear();', 'clear.js');
     const worker = getCreatedWorker();
 
     worker.dispatchEvent(new MessageEvent('message', {
@@ -124,21 +130,21 @@ describe('sandbox worker client bootstrap', () => {
   it('terminates the worker and rejects future runs until the frame is reloaded', async () => {
     await setup();
     const { run, terminateWorker } = await import('./sandboxWorkerClient.ts');
-    const pendingRun = run('while (true) {}');
+    const pendingRun = run('while (true) {}', 'infinite.js');
     const worker = getCreatedWorker();
 
     terminateWorker();
 
     await expect(pendingRun).rejects.toThrow('Sandbox worker was terminated.');
     expect(worker.terminated).toBe(true);
-    await expect(run('const value = 1;')).rejects.toThrow('reload the sandbox');
+    await expect(run('const value = 1;', 'value.js')).rejects.toThrow('reload the sandbox');
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
   });
 
   it('preserves script line numbers in the worker execution wrapper', async () => {
     await setup();
     const { run } = await import('./sandboxWorkerClient.ts');
-    const pendingRun = run('');
+    const pendingRun = run('', 'empty.js');
     const worker = getCreatedWorker();
     worker.dispatchEvent(new MessageEvent('message', {
       data: { protocol: 'qre-rpc', type: 'init' },
@@ -146,6 +152,7 @@ describe('sandbox worker client bootstrap', () => {
     await pendingRun;
 
     const wrapper = await readBlobText(createdBlobs[0]!);
+    expect(wrapper).toContain('globalThis.__QRE_WORKER_SOURCE_URL__ = blobUrl;');
     const assignmentStart = wrapper.indexOf('globalThis.__QRE_RUN_AS_SCRIPT__ = ');
     const assignmentEnd = wrapper.indexOf('\n      let blobUrl', assignmentStart);
     if (assignmentStart < 0 || assignmentEnd < 0) throw new Error('Script runner was not embedded in the worker.');

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const sandboxRpcSchemas = {
   run: {
-    args: z.tuple([z.string()]),
+    args: z.tuple([z.string(), z.string()]),
     result: z.void(),
   },
   terminate: {

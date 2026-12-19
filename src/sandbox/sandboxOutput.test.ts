@@ -13,7 +13,7 @@ describe('sandbox output status', () => {
 
     expect(status?.dataset.state).toBe('running');
     expect([...status!.querySelectorAll('.qre-console-status-pulse span')].map((frame) => frame.textContent))
-      .toEqual(['●', '◉', '◎', '◉']);
+      .toEqual(['◐', '◓', '◑', '◒']);
     expect(status?.textContent).toContain('Running...');
 
     setStatus({ state: 'done', durationMs: 3.24 });

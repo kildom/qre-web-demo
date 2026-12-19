@@ -78,12 +78,12 @@ export function reloadSandbox(): Promise<void> {
   });
 }
 
-export async function run(code: string): Promise<void> {
+export async function run(code: string, fileName: string): Promise<void> {
   if (!rpc) {
     throw new Error('Sandbox has not been initialized.');
   }
 
-  const args = sandboxRpcSchemas.run.args.parse([code]);
+  const args = sandboxRpcSchemas.run.args.parse([code, fileName]);
   const result = await rpc.call('run', ...args);
   sandboxRpcSchemas.run.result.parse(result);
 }

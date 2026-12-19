@@ -569,7 +569,11 @@ export default function App() {
           <div className="editor-host" ref={editorHostRef} />
         </section>
         <section className="output-panel" aria-label="Sandbox output">
-          <SandboxOutput code={editorContent} enabled={storageReady && editorReady} />
+          <SandboxOutput
+            code={editorContent}
+            enabled={storageReady && editorReady}
+            fileName={files.find((file) => file.id === activeFileId)?.name ?? INITIAL_FILE_NAME}
+          />
         </section>
       </div>
 

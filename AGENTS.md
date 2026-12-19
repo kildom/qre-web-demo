@@ -77,7 +77,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - Reload navigates the current iframe to an empty blob, removes it, and creates a fresh iframe using the original blob URL and a new `MessageRpc` instance.
 - `src/sandbox/SandboxOutput.tsx` debounces edits and limits each execution to five seconds. If newer code is waiting when a run times out, it reloads the iframe and runs only the latest source; otherwise it terminates the worker and preserves existing frame output. A later run reloads the iframe before execution.
 - The frame status line below the logs shows an animated running state, a terminated state, or elapsed completion time. `src/sandbox/sandboxMain.ts` updates it through `src/sandbox/sandboxOutput.ts` and exposes worker termination over iframe RPC.
-- The sandbox worker executes user code without adding source lines, preserving user-code error line numbers. `src/runner/consoleWrapper.ts` captures console calls with `@steve02081504/virtual-console` without forwarding entries to the browser console, converts each entry with `toHtml()`, and sends it to the frame without method labels. Normal output is white, warnings are yellow, and errors/assertions are red. `console.clear()` clears the frame output through the worker RPC; runtime errors are also forwarded to the frame for display.
+- The sandbox worker executes user code without adding source lines, preserving user-code error line numbers. The active file name is passed with the source through sandbox RPC. `src/runner/blobUrlFileName.ts` maps execution and internal blob URLs to file names for rendered logs and retains mappings for up to one minute after URL revocation. `src/runner/consoleWrapper.ts` captures console calls with `@steve02081504/virtual-console` without forwarding entries to the browser console, converts each entry with `toHtml()`, and sends it to the frame without method labels. Normal output is white, warnings are yellow, and errors/assertions are red. `console.clear()` clears the frame output through the worker RPC; runtime errors are also forwarded to the frame for display.
 - `src/sandbox/sandboxOutput.ts` appends console and error HTML to the frame, clears previous run logs without removing status, and scrolls to the newest output. `src/sandbox/sandbox.css` styles the output and status line for the dark frame theme.
 - Vite serves and builds the complete frame document for both development and production.
 - `src/sandbox/SandboxOutput.tsx` initializes the iframe and runs the active file after edits. `src/sandbox/SandboxExperiment.tsx` remains a separate Reload-button experiment.
@@ -91,12 +91,6 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - User-facing success and error messages use Blueprint toasts with automatic timeouts and close buttons rather than persistent bars below the tabs.
 - Share links use `src/sharing/fileSharing.ts` to encode the active filename and source into a version-3 URL fragment, replace browser history while updates are compressed, and copy the current URL. Opening or pasting a version-2 or version-3 shared URL loads the file into storage; malformed and unsupported links are shown as error toasts.
 - `src/styles.css` styles the dark Blueprint shell and side-by-side workspace. The Monaco editor and sandbox output use dark themes.
-
-## Deferred behavior from the old demo
-
-These behaviors existed in `../qre-web-demo-old/src/index.tsx` and are intentionally deferred for this implementation:
-
-- **Clickable error locations:** The old output panel recognized the current script's `filename:line` and `filename:line:column` locations in output and rendered them as links. Clicking a location selected that position in Monaco and focused the editor. Add equivalent navigation from sandbox output to the source file and position, handling absent columns as column 1 and rendering output safely.
 
 ## Tests and commands
 

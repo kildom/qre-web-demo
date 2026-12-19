@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { registerBlobUrlFileName } from './blobUrlFileName.ts';
 import { createConsoleWrapper, renderErrorHTML } from './consoleWrapper.ts';
 
 describe('console wrapper', () => {
@@ -45,5 +46,23 @@ describe('console wrapper', () => {
 
     expect(html).toContain('&lt;failure&gt;');
     expect(html).toContain('qre-console-error');
+  });
+
+  it('replaces known blob URLs in console entries and exception stacks', () => {
+    const blobUrl = 'blob:null/console-wrapper-test';
+    registerBlobUrlFileName(blobUrl, 'example.js');
+    const showHTML = vi.fn(async (_htmlFragment: string) => {});
+    const fakeConsole = createConsoleWrapper(showHTML, vi.fn(async () => {}));
+
+    fakeConsole.log(blobUrl);
+    const logHTML = showHTML.mock.calls[0]?.[0];
+    expect(logHTML).toContain('example.js');
+    expect(logHTML).not.toContain(blobUrl);
+
+    const error = new Error('execution failed');
+    error.stack = `Error: execution failed\n    at ${blobUrl}:1:2`;
+    const errorHTML = renderErrorHTML(error);
+    expect(errorHTML).toContain('example.js');
+    expect(errorHTML).not.toContain(blobUrl);
   });
 });

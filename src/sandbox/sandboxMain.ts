@@ -22,8 +22,8 @@ rpc.registerFunction('run', async (...args: unknown[]) => {
   clearOutput();
   setStatus({ state: 'running' });
   try {
-    const [code] = sandboxRpcSchemas.run.args.parse(args);
-    await run(code);
+    const [code, fileName] = sandboxRpcSchemas.run.args.parse(args);
+    await run(code, fileName);
   } catch (error) {
     if (runId === activeRunId) {
       try {

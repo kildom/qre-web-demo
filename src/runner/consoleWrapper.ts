@@ -1,4 +1,5 @@
 import { defaultConsole, VirtualConsole, type LogEntry } from '@steve02081504/virtual-console/browser';
+import { replaceKnownBlobUrlsInHTML } from './blobUrlFileName.ts';
 
 // The browser entry installs a global proxy; this wrapper only needs instance APIs.
 globalThis.console = defaultConsole.baseConsole;
@@ -65,7 +66,9 @@ function renderEntryHTML(entry: LogEntry): string {
     : entry.level === 'warn'
       ? ' qre-console-warn'
       : '';
-  return `<div class="qre-console-entry${severityClass}"><pre>${entry.toHtml()}</pre></div>`;
+  return replaceKnownBlobUrlsInHTML(
+    `<div class="qre-console-entry${severityClass}"><pre>${entry.toHtml()}</pre></div>`,
+  );
 }
 
 function reportOutputError(error: unknown): void {

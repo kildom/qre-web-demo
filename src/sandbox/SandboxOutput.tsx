@@ -12,9 +12,10 @@ interface PendingCode {
 interface SandboxOutputProps {
   code: string;
   enabled: boolean;
+  fileName: string;
 }
 
-export default function SandboxOutput({ code, enabled }: SandboxOutputProps) {
+export default function SandboxOutput({ code, enabled, fileName }: SandboxOutputProps) {
   const frameHostRef = useRef<HTMLDivElement>(null);
   const latestCodeRef = useRef(code);
   const latestRevisionRef = useRef(0);
@@ -74,7 +75,7 @@ export default function SandboxOutput({ code, enabled }: SandboxOutputProps) {
       const timeout = new Promise<'timeout'>((resolve) => {
         timeoutId = window.setTimeout(() => resolve('timeout'), RUN_TIMEOUT_MS);
       });
-      const result = await Promise.race([run(source).then(() => 'complete' as const), timeout]);
+      const result = await Promise.race([run(source, fileName).then(() => 'complete' as const), timeout]);
 
       if (result === 'timeout') {
         const newCodeWaiting = enabledRef.current
@@ -122,7 +123,7 @@ export default function SandboxOutput({ code, enabled }: SandboxOutputProps) {
       window.clearTimeout(timeout);
       pendingCodeRef.current = null;
     };
-  }, [code, enabled, ready]);
+  }, [code, enabled, fileName, ready]);
 
   return (
     <div className="sandbox-output-host">
