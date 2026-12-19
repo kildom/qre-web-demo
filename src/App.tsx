@@ -18,7 +18,14 @@ import {
   type ToastProps,
   type Toaster,
 } from '@blueprintjs/core';
-import { initializeEditor, setEditorContent } from './editor/editor.ts';
+import {
+  focusEditor,
+  initializeEditor,
+  restoreEditorViewState,
+  saveEditorViewState,
+  setEditorContent,
+  type EditorViewState,
+} from './editor/editor.ts';
 import {
   createFile,
   deleteFile,
@@ -69,7 +76,9 @@ export default function App() {
   const [renamingValue, setRenamingValue] = useState('');
   const editorHostRef = useRef<HTMLDivElement>(null);
   const activeFileIdRef = useRef<FileId | null>(null);
+  const displayedFileIdRef = useRef<FileId | null>(null);
   const filesRef = useRef<readonly FileInfo[]>([]);
+  const editorViewStatesRef = useRef(new Map<FileId, EditorViewState>());
   const storageReadyRef = useRef(false);
   const selectionVersionRef = useRef(0);
   const creatingInitialFileRef = useRef(false);
@@ -95,7 +104,18 @@ export default function App() {
     } catch (error) {
       reportError('Could not save the active file', error);
     }
-    if (activeFileIdRef.current === id) return;
+    const previousId = activeFileIdRef.current;
+    if (previousId === id) return;
+
+    const displayedId = displayedFileIdRef.current;
+    if (displayedId !== null && filesRef.current.some((file) => file.id === displayedId)) {
+      const viewState = saveEditorViewState();
+      if (viewState) {
+        editorViewStatesRef.current.set(displayedId, viewState);
+      } else {
+        editorViewStatesRef.current.delete(displayedId);
+      }
+    }
 
     const selectionVersion = ++selectionVersionRef.current;
     activeFileIdRef.current = id;
@@ -107,6 +127,9 @@ export default function App() {
       if (selectionVersion !== selectionVersionRef.current || content === undefined) return;
       setEditorContentState(content);
       await setEditorContent(content, 'javascript');
+      displayedFileIdRef.current = id;
+      restoreEditorViewState(editorViewStatesRef.current.get(id));
+      if (previousId !== null) focusEditor();
     } catch (error) {
       reportError('Could not open the selected file', error);
     }
@@ -159,6 +182,10 @@ export default function App() {
 
   useEffect(() => {
     setFileListChangeCallback((nextFiles) => {
+      const nextFileIds = new Set(nextFiles.map((file) => file.id));
+      for (const id of editorViewStatesRef.current.keys()) {
+        if (!nextFileIds.has(id)) editorViewStatesRef.current.delete(id);
+      }
       filesRef.current = nextFiles;
       setFiles(nextFiles);
     });
@@ -314,6 +341,7 @@ export default function App() {
     }
     try {
       await deleteFile(id);
+      editorViewStatesRef.current.delete(id);
     } catch (error) {
       reportError('Could not close the file', error);
     }

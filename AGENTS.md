@@ -86,6 +86,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 
 - `src/App.tsx` provides the Blueprint toolbar, JavaScript file tabs, About dialog, and editor/output split view. New creates a JavaScript file; the Sample menu loads scripts from `public/samples.html`, using each script's `data-file` and `title` attributes.
 - Files are initialized from IndexedDB, created and saved through `fileStorage.ts`, and synchronized by its BroadcastChannel callbacks. Tab names can be edited by double-clicking, and tabs can be reordered by dragging.
+- Monaco view state (cursor, selection, and scroll position) is saved by stable file ID when switching tabs and restored when returning to a file. Switching tabs focuses the editor; closing a file discards its saved view state.
 - The active file ID is stored in per-window `sessionStorage` and restored on reload when the file still exists. Active-tab selection is not synchronized between browser windows.
 - User-facing success and error messages use Blueprint toasts with automatic timeouts and close buttons rather than persistent bars below the tabs.
 - Share links use `src/sharing/fileSharing.ts` to encode the active filename and source into a version-3 URL fragment, replace browser history while updates are compressed, and copy the current URL. Opening or pasting a version-2 or version-3 shared URL loads the file into storage; malformed and unsupported links are shown as error toasts.
@@ -95,7 +96,6 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 
 These behaviors existed in `../qre-web-demo-old/src/index.tsx` and are intentionally deferred for this implementation:
 
-- **Per-file editor view state:** Before switching tabs, the old playground saved Monaco's view state for the active file and restored it when that file became active again. This preserved cursor/selection and scroll position in memory per file. Add equivalent state keyed by the current stable file ID; save on deactivation, restore on activation, and discard it when a file is closed.
 - **Clickable error locations:** The old output panel recognized the current script's `filename:line` and `filename:line:column` locations in output and rendered them as links. Clicking a location selected that position in Monaco and focused the editor. Add equivalent navigation from sandbox output to the source file and position, handling absent columns as column 1 and rendering output safely.
 
 ## Tests and commands

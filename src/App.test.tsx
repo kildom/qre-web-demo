@@ -77,6 +77,14 @@ const storage = vi.hoisted(() => {
 
 const editor = vi.hoisted(() => ({
   onContentChange: undefined as ((content: string) => void) | undefined,
+  viewState: undefined as unknown,
+  saveEditorViewState: vi.fn(() => editor.viewState),
+  restoreEditorViewState: vi.fn((viewState: unknown) => {
+    editor.viewState = viewState;
+  }),
+  focusEditor: vi.fn(() => {
+    document.querySelector<HTMLTextAreaElement>('[aria-label="Code editor"]')?.focus();
+  }),
 }));
 const fileSharing = vi.hoisted(() => ({
   initialize: vi.fn((_callback: unknown) => () => {}),
@@ -121,6 +129,9 @@ vi.mock('./editor/editor.ts', () => ({
       editor.onContentChange?.(content);
     }
   },
+  saveEditorViewState: editor.saveEditorViewState,
+  restoreEditorViewState: editor.restoreEditorViewState,
+  focusEditor: editor.focusEditor,
 }));
 
 beforeEach(() => {
@@ -138,6 +149,10 @@ beforeEach(() => {
   storage.state.fileContentCallback = undefined;
   storage.state.nextId = 0;
   editor.onContentChange = undefined;
+  editor.viewState = undefined;
+  editor.saveEditorViewState.mockClear();
+  editor.restoreEditorViewState.mockClear();
+  editor.focusEditor.mockClear();
   toastInstance.show.mockClear();
   toastInstance.dismiss.mockClear();
   toastInstance.clear.mockClear();
@@ -340,6 +355,7 @@ describe('QRE playground', () => {
         newValue: JSON.stringify('file-1'),
       }));
     });
+
     expect(editorElement.value).toBe('const second = true;');
 
     fireEvent.click(screen.getByRole('tab', { name: /First\.js/ }));
@@ -352,6 +368,39 @@ describe('QRE playground', () => {
     const restoredEditor = await screen.findByLabelText('Code editor') as HTMLTextAreaElement;
     await waitFor(() => expect(restoredEditor.value).toBe('const first = true;'));
     expect(screen.getByRole('tab', { name: /First\.js/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('restores each tab view state and focuses the editor after switching tabs', async () => {
+    storage.state.files = [
+      { id: 'file-1', name: 'First.js', order: 0 },
+      { id: 'file-2', name: 'Second.js', order: 1 },
+    ];
+    storage.state.contents.set('file-1', 'const first = true;');
+    storage.state.contents.set('file-2', 'const second = true;');
+
+    render(<App />);
+    const editorElement = await screen.findByLabelText('Code editor') as HTMLTextAreaElement;
+    await waitFor(() => expect(editorElement.value).toBe('const first = true;'));
+
+    const firstViewState = { cursor: 'first' };
+    const secondViewState = { cursor: 'second' };
+    editor.viewState = firstViewState;
+    fireEvent.click(screen.getByRole('tab', { name: /Second\.js/ }));
+    await waitFor(() => expect(editorElement.value).toBe('const second = true;'));
+    expect(editor.saveEditorViewState).toHaveBeenCalledOnce();
+    expect(editor.restoreEditorViewState).toHaveBeenLastCalledWith(undefined);
+    expect(document.activeElement).toBe(editorElement);
+
+    editor.viewState = secondViewState;
+    fireEvent.click(screen.getByRole('tab', { name: /First\.js/ }));
+    await waitFor(() => expect(editorElement.value).toBe('const first = true;'));
+    expect(editor.restoreEditorViewState).toHaveBeenLastCalledWith(firstViewState);
+    expect(document.activeElement).toBe(editorElement);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Second\.js/ }));
+    await waitFor(() => expect(editorElement.value).toBe('const second = true;'));
+    expect(editor.restoreEditorViewState).toHaveBeenLastCalledWith(secondViewState);
+    expect(editor.focusEditor).toHaveBeenCalledTimes(3);
   });
 
   it('omits license information from the About dialog', async () => {

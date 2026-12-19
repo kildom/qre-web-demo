@@ -22,7 +22,13 @@ vi.mock('monaco-editor/language/typescript/ts.worker.js?worker', () => ({
   default: class TypeScriptWorker {},
 }));
 
-import { initializeEditor, setEditorContent } from './editor.ts';
+import {
+  focusEditor,
+  initializeEditor,
+  restoreEditorViewState,
+  saveEditorViewState,
+  setEditorContent,
+} from './editor.ts';
 
 describe('editor module', () => {
   beforeEach(() => {
@@ -41,6 +47,17 @@ describe('editor module', () => {
     const listeners: Array<() => void> = [];
     const editorNode = document.createElement('div');
     let value = '';
+    const viewState = {
+      cursorState: [],
+      viewState: {
+        scrollLeft: 0,
+        firstPosition: { lineNumber: 1, column: 1 },
+        firstPositionDeltaTop: 0,
+      },
+      contributionsState: {},
+    };
+    const restoreViewState = vi.fn();
+    const focus = vi.fn();
     const fakeEditor = {
       getDomNode: () => editorNode,
       getModel: () => model,
@@ -49,6 +66,9 @@ describe('editor module', () => {
         value = content;
         listeners.forEach((listener) => listener());
       },
+      saveViewState: () => viewState,
+      restoreViewState,
+      focus,
       onDidChangeModelContent: (listener: () => void) => {
         listeners.push(listener);
         return { dispose: vi.fn() };
@@ -106,5 +126,11 @@ describe('editor module', () => {
     expect(monacoMock.editor.create).toHaveBeenCalledTimes(1);
     expect(secondContainer.firstChild).toBe(editorNode);
     expect(secondChanges).toEqual(['const moved = true;']);
+
+    expect(saveEditorViewState()).toBe(viewState);
+    restoreEditorViewState(viewState);
+    focusEditor();
+    expect(restoreViewState).toHaveBeenCalledWith(viewState);
+    expect(focus).toHaveBeenCalledOnce();
   });
 });

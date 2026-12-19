@@ -9,6 +9,7 @@ import { setupQreSyntax } from './qreLanguage.ts';
 
 export type EditorLanguage = 'javascript' | 'typescript';
 export type EditorContentChangeCallback = (content: string) => void;
+export type EditorViewState = monaco.editor.ICodeEditorViewState;
 
 globalThis.MonacoEnvironment = {
   ...globalThis.MonacoEnvironment,
@@ -73,4 +74,25 @@ export async function setEditorContent(code: string, language: EditorLanguage): 
   if (editor.getValue() !== code) {
     editor.setValue(code);
   }
+}
+
+export function saveEditorViewState(): EditorViewState | null {
+  if (!editor) {
+    throw new Error('Editor has not been initialized.');
+  }
+  return editor.saveViewState();
+}
+
+export function restoreEditorViewState(viewState: EditorViewState | undefined): void {
+  if (!editor) {
+    throw new Error('Editor has not been initialized.');
+  }
+  if (viewState) editor.restoreViewState(viewState);
+}
+
+export function focusEditor(): void {
+  if (!editor) {
+    throw new Error('Editor has not been initialized.');
+  }
+  editor.focus();
 }
