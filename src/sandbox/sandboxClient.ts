@@ -10,6 +10,9 @@ let messageListener: ((event: MessageEvent<unknown>) => void) | undefined;
 let loadListener: (() => void) | undefined;
 let initializationPromise: Promise<void> | undefined;
 let reloadPromise: Promise<void> | undefined;
+let executionsSinceReload = 0;
+
+const MAX_EXECUTIONS_PER_FRAME = 200;
 
 export function initializeSandbox(target: HTMLElement): Promise<void> {
   if (container && container !== target) {
@@ -68,6 +71,7 @@ export function reloadSandbox(): Promise<void> {
   const reload = (async () => {
     await destroyFrame(previousIframe);
     createFrame();
+    executionsSinceReload = 0;
   })();
   reloadPromise = reload;
 
@@ -79,11 +83,20 @@ export function reloadSandbox(): Promise<void> {
 }
 
 export async function run(code: string, fileName: string): Promise<void> {
+  const args = sandboxRpcSchemas.run.args.parse([code, fileName]);
   if (!rpc) {
     throw new Error('Sandbox has not been initialized.');
   }
 
-  const args = sandboxRpcSchemas.run.args.parse([code, fileName]);
+  if (executionsSinceReload >= MAX_EXECUTIONS_PER_FRAME) {
+    await reloadSandbox();
+  }
+
+  if (!rpc) {
+    throw new Error('Sandbox has not been initialized.');
+  }
+
+  executionsSinceReload++;
   const result = await rpc.call('run', ...args);
   sandboxRpcSchemas.run.result.parse(result);
 }
@@ -154,7 +167,8 @@ async function destroyFrame(currentIframe: HTMLIFrameElement): Promise<void> {
     return;
   }
 
-  const emptyUrl = emptyFrameUrl ??= URL.createObjectURL(new Blob([], { type: 'text/html' }));
+  const emptyDocument = '<!doctype html><html><head><style>html,body{width:100%;height:100%;margin:0;background:#1e1e1e}</style></head><body></body></html>';
+  const emptyUrl = emptyFrameUrl ??= URL.createObjectURL(new Blob([emptyDocument], { type: 'text/html' }));
   try {
     await new Promise<void>((resolve) => {
       currentIframe.addEventListener('load', () => resolve(), { once: true });

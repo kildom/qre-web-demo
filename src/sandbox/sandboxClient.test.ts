@@ -86,6 +86,7 @@ describe('sandbox iframe lifecycle', () => {
     await reloadSandbox();
 
     await waitFor(() => expect(initializeRpcSpy).toHaveBeenCalledTimes(2));
+    expect(await readBlobText(createdBlobs[1]!)).toContain('background:#1e1e1e');
     const reloadedIframe = host.querySelector('iframe');
     expect(reloadedIframe).not.toBe(firstIframe);
     expect(reloadedIframe?.getAttribute('src')).toBe(originalFrameUrl);
@@ -99,6 +100,21 @@ describe('sandbox iframe lifecycle', () => {
     expect(reloadedAgainIframe?.getAttribute('src')).toBe(originalFrameUrl);
     expect(createObjectUrlMock).toHaveBeenCalledTimes(2);
     expect(revokeObjectUrlMock).not.toHaveBeenCalled();
+
+    const stableIframe = host.querySelector('iframe');
+    for (let execution = 0; execution < 200; execution++) {
+      await run(`const execution = ${execution};`, 'counter.js');
+    }
+    expect(host.querySelector('iframe')).toBe(stableIframe);
+    expect(initializeRpcSpy).toHaveBeenCalledTimes(3);
+
+    const rpcBeforeAutomaticReload = runRpcSpy.mock.contexts.at(-1);
+    await run('const nextExecution = true;', 'counter.js');
+    await waitFor(() => expect(initializeRpcSpy).toHaveBeenCalledTimes(4));
+
+    expect(host.querySelector('iframe')).not.toBe(stableIframe);
+    expect(runRpcSpy).toHaveBeenLastCalledWith('run', 'const nextExecution = true;', 'counter.js');
+    expect(runRpcSpy.mock.contexts.at(-1)).not.toBe(rpcBeforeAutomaticReload);
   });
 });
 
