@@ -32,6 +32,58 @@ body {
   font-size: 12px;
 }
 
+.qre-console-status {
+  padding: 8px 12px;
+  border-top: 1px solid #333;
+  font-size: 12px;
+}
+
+.qre-console-status[data-state="running"] {
+  color: #569cd6;
+}
+
+.qre-console-status[data-state="terminated"] {
+  color: #f48771;
+}
+
+.qre-console-status[data-state="done"] {
+  color: #6a9955;
+}
+
+.qre-console-status-pulse {
+  display: inline-grid;
+  width: 1ch;
+  vertical-align: text-bottom;
+}
+
+.qre-console-status-pulse span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  animation: qre-console-status-pulse 800ms steps(1, end) infinite;
+}
+
+.qre-console-status-pulse span:nth-child(2) {
+  animation-delay: 200ms;
+}
+
+.qre-console-status-pulse span:nth-child(3) {
+  animation-delay: 400ms;
+}
+
+.qre-console-status-pulse span:nth-child(4) {
+  animation-delay: 600ms;
+}
+
+@keyframes qre-console-status-pulse {
+  0%, 24.99% {
+    opacity: 1;
+  }
+
+  25%, 100% {
+    opacity: 0;
+  }
+}
+
 .qre-console-entry {
   min-width: 0;
 }

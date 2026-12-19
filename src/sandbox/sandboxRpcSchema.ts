@@ -5,4 +5,8 @@ export const sandboxRpcSchemas = {
     args: z.tuple([z.string()]),
     result: z.void(),
   },
+  terminate: {
+    args: z.tuple([]),
+    result: z.void(),
+  },
 } as const;

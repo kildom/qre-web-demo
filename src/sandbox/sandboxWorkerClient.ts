@@ -5,12 +5,27 @@ import { sandboxWorkerClientRpcSchemas, sandboxWorkerRpcSchemas } from './sandbo
 declare const __QRE_WORKER_SOURCE__: string;
 
 let workerRpc: MessageRpc | undefined;
+let worker: Worker | undefined;
 let bootstrapWorkerUrl: string | undefined;
+let workerTerminated = false;
 
 export async function run(code: string): Promise<void> {
+  if (workerTerminated) {
+    throw new Error('Sandbox worker was terminated; reload the sandbox before running code.');
+  }
   const args = sandboxWorkerRpcSchemas.run.args.parse([code]);
   const result = await getRpc().call('run', ...args);
   sandboxWorkerRpcSchemas.run.result.parse(result);
+}
+
+export function terminateWorker(): void {
+  workerTerminated = true;
+  const currentRpc = workerRpc;
+  const currentWorker = worker;
+  workerRpc = undefined;
+  worker = undefined;
+  currentRpc?.dispose(new Error('Sandbox worker was terminated.'));
+  currentWorker?.terminate();
 }
 
 function createWorkerFromString(sourceCode: string): string {
@@ -31,6 +46,9 @@ function createWorkerFromString(sourceCode: string): string {
 }
 
 function getRpc(): MessageRpc {
+  if (workerTerminated) {
+    throw new Error('Sandbox worker was terminated; reload the sandbox before running code.');
+  }
   if (workerRpc) {
     return workerRpc;
   }
@@ -41,9 +59,9 @@ function getRpc(): MessageRpc {
 
   bootstrapWorkerUrl ??= createWorkerFromString(__QRE_WORKER_SOURCE__);
 
-  const worker = new Worker(bootstrapWorkerUrl, { type: 'classic', name: 'QRE Sandboxed Worker' });
+  const nextWorker = new Worker(bootstrapWorkerUrl, { type: 'classic', name: 'QRE Sandboxed Worker' });
 
-  const rpc = new MessageRpc((message) => worker.postMessage(message));
+  const rpc = new MessageRpc((message) => nextWorker.postMessage(message));
   rpc.registerFunction('showHTML', (...args: unknown[]) => {
     const [htmlFragment] = sandboxWorkerClientRpcSchemas.showHTML.args.parse(args);
     return showHTML(htmlFragment);
@@ -52,15 +70,16 @@ function getRpc(): MessageRpc {
     sandboxWorkerClientRpcSchemas.clearOutput.args.parse(args);
     return Promise.resolve(clearOutput());
   });
-  worker.addEventListener('message', (event: MessageEvent<unknown>) => {
+  nextWorker.addEventListener('message', (event: MessageEvent<unknown>) => {
     rpc.message(event.data);
   });
-  worker.addEventListener('error', (event: ErrorEvent) => {
+  nextWorker.addEventListener('error', (event: ErrorEvent) => {
     rpc.dispose(new Error(event.message || 'Worker encountered an error.'));
   });
-  worker.addEventListener('messageerror', () => {
+  nextWorker.addEventListener('messageerror', () => {
     rpc.dispose(new Error('Unable to deserialize a message from the worker.'));
   });
+  worker = nextWorker;
   workerRpc = rpc;
   rpc.init(['showHTML', 'clearOutput']);
   return rpc;

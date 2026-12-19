@@ -88,6 +88,16 @@ export async function run(code: string): Promise<void> {
   sandboxRpcSchemas.run.result.parse(result);
 }
 
+export async function terminateSandbox(): Promise<void> {
+  if (!rpc) {
+    throw new Error('Sandbox has not been initialized.');
+  }
+
+  const args = sandboxRpcSchemas.terminate.args.parse([]);
+  const result = await rpc.call('terminate', ...args);
+  sandboxRpcSchemas.terminate.result.parse(result);
+}
+
 function createFrame(): void {
   if (!container || !frameUrl) {
     throw new Error('Sandbox frame resources are not available.');

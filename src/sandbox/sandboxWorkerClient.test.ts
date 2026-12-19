@@ -17,6 +17,7 @@ describe('sandbox worker client bootstrap', () => {
   class MockWorker extends EventTarget {
     readonly url: string;
     readonly options: WorkerOptions;
+    terminated = false;
 
     constructor(url: string, options: WorkerOptions) {
       super();
@@ -38,6 +39,10 @@ describe('sandbox worker client bootstrap', () => {
           },
         }));
       });
+    }
+
+    terminate(): void {
+      this.terminated = true;
     }
   }
 
@@ -114,6 +119,20 @@ describe('sandbox worker client bootstrap', () => {
 
     await expect(result).resolves.toBeUndefined();
     expect(sandboxOutput.clearOutput).toHaveBeenCalledOnce();
+  });
+
+  it('terminates the worker and rejects future runs until the frame is reloaded', async () => {
+    await setup();
+    const { run, terminateWorker } = await import('./sandboxWorkerClient.ts');
+    const pendingRun = run('while (true) {}');
+    const worker = getCreatedWorker();
+
+    terminateWorker();
+
+    await expect(pendingRun).rejects.toThrow('Sandbox worker was terminated.');
+    expect(worker.terminated).toBe(true);
+    await expect(run('const value = 1;')).rejects.toThrow('reload the sandbox');
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
   });
 
   it('preserves script line numbers in the worker execution wrapper', async () => {

@@ -1,9 +1,11 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import SandboxOutput from './SandboxOutput.tsx';
 
 const sandbox = vi.hoisted(() => ({
   initializeSandbox: vi.fn(async () => {}),
+  reloadSandbox: vi.fn(async () => {}),
+  terminateSandbox: vi.fn(async () => {}),
   run: vi.fn(async (_code: string) => {}),
 }));
 
@@ -11,6 +13,7 @@ vi.mock('./sandboxClient.ts', () => sandbox);
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -28,5 +31,86 @@ describe('SandboxOutput', () => {
     render(<SandboxOutput code="const value = 1;" enabled={false} />);
     await waitFor(() => expect(sandbox.initializeSandbox).toHaveBeenCalledOnce());
     expect(sandbox.run).not.toHaveBeenCalled();
+  });
+
+  it('reloads a timed-out run and executes only the latest queued code', async () => {
+    vi.useFakeTimers();
+    let finishLatestRun!: () => void;
+    const latestRun = new Promise<void>((resolve) => {
+      finishLatestRun = resolve;
+    });
+    sandbox.run
+      .mockImplementationOnce(() => new Promise<void>(() => {}))
+      .mockImplementationOnce(() => latestRun);
+
+    const { rerender } = render(<SandboxOutput code="first version" enabled />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(sandbox.run).toHaveBeenCalledExactlyOnceWith('first version');
+
+    rerender(<SandboxOutput code="intermediate version" enabled />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    rerender(<SandboxOutput code="latest version" enabled />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(sandbox.run).toHaveBeenCalledExactlyOnceWith('first version');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_649);
+    });
+    expect(sandbox.reloadSandbox).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(sandbox.reloadSandbox).toHaveBeenCalledOnce();
+    expect(sandbox.terminateSandbox).not.toHaveBeenCalled();
+    expect(sandbox.run).toHaveBeenNthCalledWith(2, 'latest version');
+    expect(sandbox.run).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+
+    await act(async () => {
+      finishLatestRun();
+      await latestRun;
+    });
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('terminates without reloading when no new source is queued, then reloads before a later run', async () => {
+    vi.useFakeTimers();
+    sandbox.run.mockImplementationOnce(() => new Promise<void>(() => {}));
+
+    const { rerender } = render(<SandboxOutput code="stuck version" enabled />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+
+    expect(sandbox.terminateSandbox).toHaveBeenCalledOnce();
+    expect(sandbox.reloadSandbox).not.toHaveBeenCalled();
+    expect(sandbox.run).toHaveBeenCalledOnce();
+
+    rerender(<SandboxOutput code="later version" enabled />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+
+    expect(sandbox.reloadSandbox).toHaveBeenCalledOnce();
+    expect(sandbox.run).toHaveBeenNthCalledWith(2, 'later version');
+    expect(sandbox.reloadSandbox.mock.invocationCallOrder[0]).toBeLessThan(
+      sandbox.run.mock.invocationCallOrder[1]!,
+    );
   });
 });

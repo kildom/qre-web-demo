@@ -1,7 +1,7 @@
 import { waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageRpc } from '../rpc/messageRpc.ts';
-import { initializeSandbox, reloadSandbox, run } from './sandboxClient.ts';
+import { initializeSandbox, reloadSandbox, run, terminateSandbox } from './sandboxClient.ts';
 
 describe('sandbox iframe lifecycle', () => {
   let createdBlobs: Blob[];
@@ -78,6 +78,8 @@ describe('sandbox iframe lifecycle', () => {
 
     await run('const value = 1;');
     expect(runRpcSpy).toHaveBeenCalledWith('run', 'const value = 1;');
+    await terminateSandbox();
+    expect(runRpcSpy).toHaveBeenCalledWith('terminate');
     await waitFor(() => expect(initializeRpcSpy).toHaveBeenCalledTimes(1));
     const firstRpc = initializeRpcSpy.mock.contexts[0];
 
