@@ -1,10 +1,14 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { build, defineConfig, type Plugin } from 'vite';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
+const virtualConsoleBrowserRuntime = resolve(
+  dirname(fileURLToPath(import.meta.resolve('@steve02081504/virtual-console/browser'))),
+  'src/runtime/browser/index.mjs',
+);
 
 const minify = true;
 
@@ -106,6 +110,11 @@ async function buildStandaloneSandboxWorker(): Promise<string> {
     base: './',
     logLevel: 'error',
     publicDir: false,
+    resolve: {
+      alias: {
+        '@steve02081504/virtual-console/browser': virtualConsoleBrowserRuntime,
+      },
+    },
     build: {
       write: false,
       rollupOptions: {
@@ -114,7 +123,7 @@ async function buildStandaloneSandboxWorker(): Promise<string> {
           minify,
           codeSplitting: false,
           entryFileNames: 'sandboxWorker.js',
-          format: 'iife',
+          format: 'es',
         },
       },
     },
@@ -142,6 +151,11 @@ async function buildStandaloneFrame(workerSource: string): Promise<string> {
     base: './',
     logLevel: 'error',
     publicDir: false,
+    resolve: {
+      alias: {
+        '@steve02081504/virtual-console/browser': virtualConsoleBrowserRuntime,
+      },
+    },
     define: {
       __QRE_WORKER_SOURCE__: JSON.stringify(workerSource),
     },

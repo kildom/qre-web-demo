@@ -1,3 +1,8 @@
+import { defaultConsole, VirtualConsole, type LogEntry } from '@steve02081504/virtual-console/browser';
+
+// The browser entry installs a global proxy; this wrapper only needs instance APIs.
+globalThis.console = defaultConsole.baseConsole;
+
 export type ShowHTML = (htmlFragment: string) => Promise<void>;
 
 type ConsoleMethod =
@@ -24,77 +29,49 @@ type ConsoleMethod =
 export type FakeConsole = Pick<Console, ConsoleMethod>;
 
 export function renderErrorHTML(error: unknown): string {
-  const message = error instanceof Error
-    ? error.stack ?? `${error.name}: ${error.message}`
-    : formatArgument(error);
-  return createConsoleEntry('error', [message]);
+  const virtualConsole = new VirtualConsole({ realConsoleOutput: false });
+  virtualConsole.error(error);
+  const entry = virtualConsole.outputEntries[0];
+  if (!entry) throw new Error('Virtual console did not record the error.');
+  return renderEntryHTML(entry);
 }
 
-export function createConsoleWrapper(showHTML: ShowHTML, originalConsole: Console = console): FakeConsole {
-  const wrap = (method: ConsoleMethod) => (...args: unknown[]): void => {
-    Reflect.apply(originalConsole[method], originalConsole, args);
-    const htmlFragment = createConsoleEntry(method, args);
-    void showHTML(htmlFragment).catch((error: unknown) => {
-      Reflect.apply(originalConsole.error, originalConsole, ['Failed to render console output in the sandbox frame.', error]);
-    });
-  };
-
-  return {
-    assert: wrap('assert'),
-    clear: wrap('clear'),
-    count: wrap('count'),
-    countReset: wrap('countReset'),
-    debug: wrap('debug'),
-    dir: wrap('dir'),
-    dirxml: wrap('dirxml'),
-    error: wrap('error'),
-    group: wrap('group'),
-    groupCollapsed: wrap('groupCollapsed'),
-    groupEnd: wrap('groupEnd'),
-    info: wrap('info'),
-    log: wrap('log'),
-    table: wrap('table'),
-    time: wrap('time'),
-    timeEnd: wrap('timeEnd'),
-    timeLog: wrap('timeLog'),
-    trace: wrap('trace'),
-    warn: wrap('warn'),
-  };
-}
-
-function createConsoleEntry(method: ConsoleMethod, args: readonly unknown[]): string {
-  const message = args.map(formatArgument).join(' ');
-  return `<div class="qre-console-entry qre-console-${method}"><span class="qre-console-method">${method}</span><pre>${escapeHTML(message)}</pre></div>`;
-}
-
-function formatArgument(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (value instanceof Error) return value.stack ?? value.message;
-
-  try {
-    return JSON.stringify(value, null, 2) ?? safeString(value);
-  } catch {
-    return safeString(value);
-  }
-}
-
-function safeString(value: unknown): string {
-  try {
-    return String(value);
-  } catch {
-    return '[Unprintable value]';
-  }
-}
-
-function escapeHTML(text: string): string {
-  return text.replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case '&': return '&amp;';
-      case '<': return '&lt;';
-      case '>': return '&gt;';
-      case '"': return '&quot;';
-      case "'": return '&#39;';
-      default: return character;
-    }
+export function createConsoleWrapper(showHTML: ShowHTML, clearOutput: () => Promise<void>): FakeConsole {
+  const virtualConsole = new VirtualConsole({ realConsoleOutput: false });
+  virtualConsole.addLogEntryListener((entry) => {
+    void showHTML(renderEntryHTML(entry)).catch(reportOutputError);
   });
+  virtualConsole.addClearListener(() => {
+    void clearOutput().catch(reportOutputError);
+  });
+
+  virtualConsole.assert = (...args: Parameters<Console['assert']>) => recordPassthrough(virtualConsole, 'assert', args);
+  virtualConsole.count = (...args: Parameters<Console['count']>) => recordPassthrough(virtualConsole, 'count', args);
+  virtualConsole.countReset = (...args: Parameters<Console['countReset']>) => recordPassthrough(virtualConsole, 'countReset', args);
+  virtualConsole.group = (...args: Parameters<Console['group']>) => recordPassthrough(virtualConsole, 'group', args);
+  virtualConsole.groupCollapsed = (...args: Parameters<Console['groupCollapsed']>) => recordPassthrough(virtualConsole, 'groupCollapsed', args);
+  virtualConsole.groupEnd = (...args: Parameters<Console['groupEnd']>) => recordPassthrough(virtualConsole, 'groupEnd', args);
+  virtualConsole.table = (...args: Parameters<Console['table']>) => recordPassthrough(virtualConsole, 'table', args);
+  virtualConsole.time = (...args: Parameters<Console['time']>) => recordPassthrough(virtualConsole, 'time', args);
+  virtualConsole.timeEnd = (...args: Parameters<Console['timeEnd']>) => recordPassthrough(virtualConsole, 'timeEnd', args);
+  virtualConsole.timeLog = (...args: Parameters<Console['timeLog']>) => recordPassthrough(virtualConsole, 'timeLog', args);
+
+  return virtualConsole;
+}
+
+function renderEntryHTML(entry: LogEntry): string {
+  const severityClass = entry.level === 'error' || entry.method === 'assert'
+    ? ' qre-console-error'
+    : entry.level === 'warn'
+      ? ' qre-console-warn'
+      : '';
+  return `<div class="qre-console-entry${severityClass}"><pre>${entry.toHtml()}</pre></div>`;
+}
+
+function reportOutputError(error: unknown): void {
+  console.error('Failed to render console output in the sandbox frame.', error);
+}
+
+function recordPassthrough(virtualConsole: VirtualConsole, method: string, args: readonly unknown[]): void {
+  virtualConsole.writeAs(method, ...args);
 }

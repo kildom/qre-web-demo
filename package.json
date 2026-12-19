@@ -15,6 +15,7 @@
   "dependencies": {
     "@blueprintjs/core": "^6.24.0",
     "@blueprintjs/icons": "^6.17.0",
+    "@steve02081504/virtual-console": "^0.2.15",
     "fflate": "^0.8.4",
     "monaco-editor": "^0.58.0",
     "react": "^19.3.1",

@@ -1,5 +1,5 @@
 import { getBrowserSource, getNames, getSource } from '../qre/qreSources.ts';
-import { showHTML } from '../sandbox/sandboxWorkerServer.ts';
+import { clearOutput, showHTML } from '../sandbox/sandboxWorkerServer.ts';
 import { createConsoleWrapper, renderErrorHTML, type FakeConsole } from './consoleWrapper.ts';
 
 declare global {
@@ -42,7 +42,7 @@ export async function run(code: string): Promise<void> {
     const moduleName = version !== undefined && getVersionName(importedModuleName) === undefined
       ? getModuleNameForVersion(version, importedModuleName)
       : importedModuleName;
-    const fakeConsole = createConsoleWrapper(showHTML);
+    const fakeConsole = createConsoleWrapper(showHTML, clearOutput);
     await runModuleWithConsole(
       fakeConsole,
       () => runModule(code, importMatch, importedModuleName, moduleName),
@@ -62,7 +62,7 @@ export async function run(code: string): Promise<void> {
     qreCache.set(browserSource, qre);
   }
   try {
-    await globalThis.__QRE_RUN_AS_SCRIPT__(code, { qre, console: createConsoleWrapper(showHTML) });
+    await globalThis.__QRE_RUN_AS_SCRIPT__(code, { qre, console: createConsoleWrapper(showHTML, clearOutput) });
   } catch (error) {
     await showHTML(renderErrorHTML(error));
   }

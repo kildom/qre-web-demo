@@ -12,4 +12,8 @@ export const sandboxWorkerClientRpcSchemas = {
     args: z.tuple([z.string()]),
     result: z.void(),
   },
+  clearOutput: {
+    args: z.tuple([]),
+    result: z.void(),
+  },
 } as const;

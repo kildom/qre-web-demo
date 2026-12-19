@@ -1,5 +1,5 @@
 import { MessageRpc } from '../rpc/messageRpc.ts';
-import { showHTML } from './sandboxOutput.ts';
+import { clearOutput, showHTML } from './sandboxOutput.ts';
 import { sandboxWorkerClientRpcSchemas, sandboxWorkerRpcSchemas } from './sandboxWorkerRpcSchema.ts';
 
 declare const __QRE_WORKER_SOURCE__: string;
@@ -48,6 +48,10 @@ function getRpc(): MessageRpc {
     const [htmlFragment] = sandboxWorkerClientRpcSchemas.showHTML.args.parse(args);
     return showHTML(htmlFragment);
   });
+  rpc.registerFunction('clearOutput', (...args: unknown[]) => {
+    sandboxWorkerClientRpcSchemas.clearOutput.args.parse(args);
+    return Promise.resolve(clearOutput());
+  });
   worker.addEventListener('message', (event: MessageEvent<unknown>) => {
     rpc.message(event.data);
   });
@@ -58,6 +62,6 @@ function getRpc(): MessageRpc {
     rpc.dispose(new Error('Unable to deserialize a message from the worker.'));
   });
   workerRpc = rpc;
-  rpc.init(['showHTML']);
+  rpc.init(['showHTML', 'clearOutput']);
   return rpc;
 }

@@ -33,14 +33,7 @@ body {
 }
 
 .qre-console-entry {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  gap: 8px;
-  align-items: start;
-}
-
-.qre-console-method {
-  color: #858585;
+  min-width: 0;
 }
 
 .qre-console-entry pre {

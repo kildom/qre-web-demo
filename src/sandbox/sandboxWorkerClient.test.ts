@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const sandboxOutput = vi.hoisted(() => ({
   showHTML: vi.fn(async (_htmlFragment: string) => {}),
+  clearOutput: vi.fn(async () => {}),
 }));
 
 vi.mock('./sandboxOutput.ts', () => sandboxOutput);
@@ -90,6 +91,29 @@ describe('sandbox worker client bootstrap', () => {
 
     await expect(result).resolves.toBeUndefined();
     expect(sandboxOutput.showHTML).toHaveBeenCalledWith('<div>hello</div>');
+  });
+
+  it('calls sandboxOutput.clearOutput for virtual console clear events', async () => {
+    await setup();
+    const { run } = await import('./sandboxWorkerClient.ts');
+    const result = run('console.clear();');
+    const worker = getCreatedWorker();
+
+    worker.dispatchEvent(new MessageEvent('message', {
+      data: {
+        protocol: 'qre-rpc',
+        type: 'call',
+        id: 43,
+        functionName: 'clearOutput',
+        args: [],
+      },
+    }));
+    worker.dispatchEvent(new MessageEvent('message', {
+      data: { protocol: 'qre-rpc', type: 'init' },
+    }));
+
+    await expect(result).resolves.toBeUndefined();
+    expect(sandboxOutput.clearOutput).toHaveBeenCalledOnce();
   });
 
   it('preserves script line numbers in the worker execution wrapper', async () => {

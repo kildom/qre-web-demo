@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sandboxWorkerServer = vi.hoisted(() => ({
   showHTML: vi.fn(async (_htmlFragment: string) => {}),
+  clearOutput: vi.fn(async () => {}),
 }));
 
 vi.mock('../sandbox/sandboxWorkerServer.ts', () => sandboxWorkerServer);
@@ -86,8 +87,8 @@ describe('QRE runner', () => {
 
     await expect(run('throw new Error("script execution failed");')).resolves.toBeUndefined();
 
-    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('script execution failed'));
-    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('at '));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('script&nbsp;execution&nbsp;failed'));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('at&nbsp;'));
   });
 
   it('rejects an import whose explicit QRE version conflicts with the leading comment', async () => {
@@ -144,8 +145,8 @@ describe('QRE runner', () => {
     await expect(run('import qre from "qre"; throw new Error("module execution failed");'))
       .resolves.toBeUndefined();
 
-    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('module execution failed'));
-    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('at '));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('module&nbsp;execution&nbsp;failed'));
+    expect(sandboxWorkerServer.showHTML).toHaveBeenCalledWith(expect.stringContaining('at&nbsp;'));
   });
 
   it('serializes module runs so each execution keeps its own fake console', async () => {
