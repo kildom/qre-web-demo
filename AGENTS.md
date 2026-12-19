@@ -1,18 +1,14 @@
 # QRE Web Demo
 
-This is a new implementation of the Quick Regular Expressions (QRE) web playground. QRE is a more readable syntax for writing JavaScript regular expressions. The playground will let users edit and run scripts that use that syntax.
-
-## Existing demo
-
-The original project is at `/home/dok/my/qre-web-demo-old/`. Consult it for product behavior and existing QRE-related functionality when needed. This project is a fresh implementation; do not carry over the old custom esbuild build or its WebAssembly JavaScript engine.
+This is a demo web page for Quick Regular Expressions (QRE), a more readable syntax for writing JavaScript regular expressions. The playground lets users edit and run scripts that use that syntax.
 
 ## Technology and direction
 
 - Use React and Blueprint.js, keeping their versions current.
 - Use Vite for development and builds.
 - Keep the application modular.
-- The future editor will use the standalone `monaco-editor` package directly, not `@monaco-editor/react`.
-- The future JavaScript sandbox will run in an iframe, with a worker in the iframe for executing user code. Do not implement the previous custom WebAssembly JavaScript engine.
+- The editor uses the standalone `monaco-editor` package directly, not `@monaco-editor/react`.
+- The JavaScript sandbox runs in an iframe, with a worker in the iframe for executing user code.
 
 ## Entry points
 
@@ -44,7 +40,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 ## Compression
 
 - String compression helpers are in `src/compression/stringCompression.ts`.
-- They use fflate's DEFLATE format and the QRE dictionaries copied from the old worker for compatibility. New share links use dictionary version 3; decompression accepts versions 2 and 3 through the helper-worker RPC.
+- They use fflate's DEFLATE format and bundled QRE dictionaries to preserve compatibility with previously compressed strings. New share links use dictionary version 3; decompression accepts versions 2 and 3 through the helper-worker RPC.
 - `src/compression/str77.ts` provides synchronous string-level compression and decompression with a supplied dictionary. Variable-length literals end with form feed (`\f`); backreferences reference prior dictionary/output data without overlap.
 
 ## QRE release registry
@@ -69,7 +65,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - The helper worker provides compression and decompression used by share links.
 - `src/sharing/fileSharing.ts` manages version-3 (`#3`) share fragments, serializes filename and content with a null separator, and owns compression/decompression state, hash-change handling, and clipboard sharing. Decompression results are delivered through its initialization callback; the playground in `src/App.tsx` persists and opens received files.
 
-## Sandbox experiment
+## Sandbox
 
 - `src/sandbox/sandboxClient.ts` loads the standalone `frame.html` and creates a blob URL for an `allow-scripts` iframe.
 - The module is a singleton: it creates and retains one frame blob URL, exposes `initializeSandbox()`, `reloadSandbox()`, `run(code)`, and `terminateSandbox()`.
@@ -81,7 +77,7 @@ Vite handles the helper worker as a normal module worker. It builds the sandbox 
 - The sandbox worker executes user code without adding source lines, preserving user-code error line numbers. The active file name is passed with the source through sandbox RPC. `src/runner/blobUrlFileName.ts` maps execution and internal blob URLs to file names for rendered logs and retains mappings for up to one minute after URL revocation. `src/runner/consoleWrapper.ts` captures console calls with `@steve02081504/virtual-console` without forwarding entries to the browser console, converts each entry with `toHtml()`, and sends it to the frame without method labels. Normal output is white, warnings are yellow, and errors/assertions are red. `console.clear()` clears the frame output through the worker RPC; runtime errors are also forwarded to the frame for display.
 - `src/sandbox/sandboxOutput.ts` appends console and error HTML to the frame, clears previous run logs without removing status, and scrolls to the newest output. `src/sandbox/sandbox.css` styles the output and status line for the dark frame theme.
 - Vite serves and builds the complete frame document for both development and production.
-- `src/sandbox/SandboxOutput.tsx` initializes the iframe and runs the active file after edits. `src/sandbox/SandboxExperiment.tsx` remains a separate Reload-button experiment.
+- `src/sandbox/SandboxOutput.tsx` initializes the iframe and runs the active file after edits.
 
 ## Playground UI
 

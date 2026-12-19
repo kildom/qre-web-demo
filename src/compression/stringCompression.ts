@@ -13,7 +13,7 @@ const dictVer2 = [
   ' = qre`.indices`.global`.ignoreCase`.legacy`.unicode`.sticky`.cache`optional begin-of-text; end-of-text; begin-of-line; end-of-line; word-boundary; repeat at-least-1 at-most-times -to- not new-line; line-feed; carriage-return; tabulation; null; space; any; digit; white-space; whitespace; word-character; line-terminator; prop< property< lookahead look-ahead lookbehind look-behind group "${}" \'${}\' ${ ',
 ];
 
-// Keep the old worker's QRE dictionary so previously compressed strings remain readable.
+// Keep the QRE dictionaries stable so previously compressed strings remain readable.
 const compressionDictionaries: Record<2 | 3, Uint8Array> = {
   2: encoder.encode(JSON.stringify(dictVer2.join('\n'))),
   3: encoder.encode([
