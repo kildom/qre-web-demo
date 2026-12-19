@@ -426,7 +426,7 @@ export default function App() {
           <Navbar.Group align={Alignment.LEFT}>
             <Navbar.Heading className="toolbar-brand">
               <a href="https://kildom.github.io/qre/" target="_blank" rel="noreferrer" aria-label="Quick Regular Expressions website">
-                <img src="/icon.svg" alt="" />
+                <img src="./icon.svg" alt="" />
                 <span>Quick Regular Expressions</span>
               </a>
             </Navbar.Heading>
