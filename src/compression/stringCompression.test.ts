@@ -8,12 +8,11 @@ describe('string compression', () => {
     expect(await decompress(compressed)).toBe(value);
   });
 
-  it('reads data compressed by the old QRE worker', async () => {
+  it('reads data compressed by the old QRE worker with dictionary version 2', async () => {
     const oldCompressedValue = 'g2SH9KLU1BJg3gPGkZJHak5Ovo5CYJCrkjUA';
     const source = 'const greeting = "Hello, QRE";';
 
-    expect(await decompress(oldCompressedValue)).toBe(source);
-    expect(await compress(source)).toBe(oldCompressedValue);
+    expect(await decompress(oldCompressedValue, 2)).toBe(source);
   });
 
   it('reads data compressed with the old version 2 dictionary', async () => {

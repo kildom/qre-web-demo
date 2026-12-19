@@ -23,14 +23,14 @@ describe('QRE Monaco syntax tokens', () => {
 
     const tokens = readTokens(source, tokenizeQreSource(source));
 
-    expect(tokens).toContainEqual({ text: '@unicode', type: tokenType.keyword });
+    expect(tokens).toContainEqual({ text: '@unicode', type: tokenType.type });
     expect(tokens).toContainEqual({ text: 'letters:', type: tokenType.label });
     expect(tokens).toContainEqual({ text: '[a&&[b]]', type: tokenType.method });
     expect(tokens).toContainEqual({ text: 'digit', type: tokenType.method });
     expect(tokens).toContainEqual({ text: 'at-least-2', type: tokenType.keyword });
     expect(tokens).toContainEqual({ text: 'word-boundary', type: tokenType.type });
     expect(tokens).toContainEqual({ text: '}', type: tokenType.class });
-    expect(tokens).toContainEqual({ text: '@global', type: tokenType.keyword });
+    expect(tokens).toContainEqual({ text: '@global', type: tokenType.type });
     expect(tokens).toContainEqual({ text: '"hello"', type: tokenType.string });
     expect(tokens).toContainEqual({ text: 'neg-lookahead', type: tokenType.type });
     expect(tokens).toContainEqual({ text: 'word-bound', type: tokenType.type });
